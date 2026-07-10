@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADO Velocity Board</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F1F3F0; --card:#FFFFFF; --ink:#1C2733; --ink2:#5A6B7A; --line:#DDE3E0;
+  --done:#1F7A5C; --done-soft:#E2F0EA;
+  --warn:#C97B12; --warn-soft:#F7ECDA;
+  --risk:#B3402F; --risk-soft:#F5E3DF;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --disp:'Archivo',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;padding:20px}
+.wrap{max-width:1320px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}
+h1{font-family:var(--disp);font-weight:800;font-size:26px;letter-spacing:-.5px}
+h1 .tick{color:var(--done)}
+.sub{color:var(--ink2);font-size:13px;margin-top:2px}
+.sub b{color:var(--ink);font-family:var(--mono);font-weight:600}
+.drop{border:1.5px dashed #B9C4BE;border-radius:10px;background:var(--card);padding:10px 16px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:border-color .15s,background .15s;min-width:300px}
+.drop:hover,.drop.over{border-color:var(--done);background:var(--done-soft)}
+.drop svg{flex:none}
+.drop .t1{font-weight:600;font-size:13px}
+.drop .t2{font-size:12px;color:var(--ink2)}
+.drop:focus-visible{outline:2px solid var(--done);outline-offset:2px}
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink);margin-bottom:14px;flex-wrap:wrap}
+.tab{font:700 13px var(--disp);letter-spacing:.02em;padding:9px 16px;border:none;background:none;color:var(--ink2);cursor:pointer;border-radius:8px 8px 0 0;position:relative;top:2px}
+.tab:hover{color:var(--ink);background:#E9EDE9}
+.tab.on{color:#fff;background:var(--ink)}
+.tab:focus-visible{outline:2px solid var(--done);outline-offset:-2px}
+.view{display:none}
+.view.on{display:block}
+/* filters */
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+select,input[type=search]{font:13px var(--mono);padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+input[type=search]{min-width:220px}
+select:focus-visible,input:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid var(--done);outline-offset:1px}
+.bar .spacer{flex:1}
+.btn{font:600 12px var(--disp);padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;color:var(--ink)}
+.btn:hover{border-color:var(--ink)}
+.msel{position:relative}
+.msel-btn{font:13px var(--mono);font-weight:400;padding:7px 10px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msel-btn.active{border-color:var(--done);color:var(--done);font-weight:600}
+.msel-pop{display:none;flex-direction:column;gap:6px;position:absolute;top:calc(100% + 6px);left:0;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(28,39,51,.12);min-width:260px;max-height:320px;padding:6px}
+.msel.open .msel-pop{display:flex}
+.msel-pop input.msel-search{width:100%;min-width:0;box-sizing:border-box;font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);flex:none}
+.msel-pop input.msel-search:focus-visible{outline:2px solid var(--done);outline-offset:1px}
+.msel-list{overflow:auto;max-height:260px}
+.msel-list label.hidden-by-search{display:none}
+.msel-pop label{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:7px;font:13px var(--mono);cursor:pointer}
+.msel-pop label:hover{background:#F1F5F1}
+.msel-pop input{accent-color:var(--done);width:15px;height:15px;flex:none}
+.msel-pop .msel-all{border-bottom:1px solid var(--line);margin-bottom:4px;padding-bottom:9px;font-weight:600;font-family:var(--disp)}
+.fchip{display:inline-flex;gap:6px;align-items:center;font:600 12px var(--mono);background:var(--done-soft);color:var(--done);border:1px solid var(--done);border-radius:20px;padding:4px 6px 4px 12px}
+.fchip button{border:none;background:none;color:var(--done);font-weight:700;cursor:pointer;font-size:14px;line-height:1;padding:2px 6px}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .lab{font:600 11px var(--disp);text-transform:uppercase;letter-spacing:.08em;color:var(--ink2)}
+.kpi .val{font:600 26px var(--mono);margin-top:4px}
+.kpi .val small{font-size:14px;color:var(--ink2)}
+.kpi.done .val{color:var(--done)}
+.kpi.warn .val{color:var(--warn)}
+.kpi.risk .val{color:var(--risk)}
+.kpi.click{cursor:pointer}
+.kpi.click:hover{border-color:var(--ink)}
+/* tables */
+.board{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;margin-bottom:18px}
+table{border-collapse:collapse;width:100%}
+.board table{min-width:900px}
+thead th{font:700 11px var(--disp);text-transform:uppercase;letter-spacing:.07em;color:var(--ink2);text-align:right;padding:12px 10px;border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(--card);z-index:2;white-space:nowrap}
+thead th:first-child{text-align:left;padding-left:16px}
+thead th.sortable{cursor:pointer}
+thead th.sortable:hover{color:var(--ink)}
+thead th .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+tbody td{padding:10px;border-bottom:1px solid var(--line);text-align:right;font:500 13px var(--mono);vertical-align:top}
+tbody td.lft{text-align:left;padding-left:16px;font-family:var(--disp);font-weight:600;font-size:13px}
+tbody tr:hover td{background:#F7F9F6}
+tbody tr.rowlink{cursor:pointer}
+td.total{font-weight:600;border-left:1px solid var(--line)}
+td.zero{color:#C2CCC7}
+.rail{margin-top:6px;height:5px;border-radius:3px;background:#EDEFEC;overflow:hidden;display:flex;min-width:160px}
+.rail i{display:block;height:100%}
+.chip{display:inline-block;font:600 11px var(--mono);padding:2px 8px;border-radius:20px;white-space:nowrap}
+.chip.ok{background:var(--done-soft);color:var(--done)}
+.chip.mid{background:var(--warn-soft);color:var(--warn)}
+.chip.low{background:var(--risk-soft);color:var(--risk)}
+.schip{display:inline-block;font:600 11px var(--mono);padding:2px 9px;border-radius:5px;color:#fff;white-space:nowrap}
+td input.tgt{width:56px;font:500 13px var(--mono);text-align:right;padding:4px 6px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink)}
+td input.tgt:hover,td input.tgt:focus{border-color:var(--line);background:#FBFCFA}
+td textarea.rmk{width:230px;min-height:34px;font:12px/1.4 system-ui;padding:5px 7px;border:1px solid transparent;border-radius:6px;background:transparent;resize:vertical;color:var(--ink)}
+td textarea.rmk:hover,td textarea.rmk:focus{border-color:var(--line);background:#FBFCFA}
+tfoot td{padding:12px 10px;border-top:2px solid var(--ink);font:600 13px var(--mono);text-align:right;background:#F7F9F6}
+tfoot td:first-child{text-align:left;padding-left:16px;font-family:var(--disp)}
+/* panels */
+.grid2{display:grid;grid-template-columns:1fr 1.6fr;gap:12px;margin-bottom:18px}
+.grid2b{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel h3{font:700 13px var(--disp);text-transform:uppercase;letter-spacing:.07em;color:var(--ink2);margin-bottom:10px}
+.panel .cbox{position:relative;height:260px}
+.panel .cbox.tall{height:320px}
+.empty{padding:60px 20px;text-align:center;color:var(--ink2)}
+.hint{font-size:12px;color:var(--ink2);margin:-8px 0 14px}
+.items-meta{font:600 12px var(--mono);color:var(--ink2);margin-bottom:10px}
+td .ttl{font:400 12px/1.4 system-ui;color:var(--ink);max-width:380px;white-space:normal}
+td .tagline{font:11px var(--mono);color:var(--ink2);margin-top:2px}
+@media(max-width:900px){.grid2,.grid2b{grid-template-columns:1fr}.drop{min-width:0;width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Velocity Board <span class="tick">▮</span></h1>
+    <div class="sub">Source: <b id="srcName">—</b> · <span id="srcMeta"></span></div>
+  </div>
+  <button class="btn" id="refreshBtn" type="button" title="Reload the latest CSV from the server">⟳ Refresh data</button>
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload ADO dump CSV">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1F7A5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    <div><div class="t1">Drop ADO dump CSV here</div><div class="t2">or click to browse — dashboard rebuilds automatically</div></div>
+    <input type="file" id="file" accept=".csv" hidden>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="msel" id="iterWrap">
+    <button class="btn msel-btn" id="fIterBtn" aria-haspopup="true" aria-expanded="false">All iterations ▾</button>
+    <div class="msel-pop" id="fIterPop" role="group" aria-label="Iteration filter">
+      <input type="search" class="msel-search" id="fIterSearch" placeholder="Search iterations…" aria-label="Search iterations">
+      <div class="msel-list" id="fIterList"></div>
+    </div>
+  </div>
+  <div class="msel" id="areaWrap">
+    <button class="btn msel-btn" id="fAreaBtn" aria-haspopup="true" aria-expanded="false">All area paths ▾</button>
+    <div class="msel-pop" id="fAreaPop" role="group" aria-label="Area path filter">
+      <input type="search" class="msel-search" id="fAreaSearch" placeholder="Search area paths…" aria-label="Search area paths">
+      <div class="msel-list" id="fAreaList"></div>
+    </div>
+  </div>
+  <select id="fType" aria-label="Work item type filter"></select>
+  <select id="fUnit" aria-label="Measure"><option value="sp">Story Points</option><option value="count">Item Count</option></select>
+  <input type="search" id="fSearch" placeholder="Search area / assignee / title / tag…">
+  <span id="areaChipSlot"></span>
+  <span class="spacer"></span>
+  <button class="btn" id="exportBtn">Export summary CSV</button>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab on" data-v="overview" role="tab">Overview</button>
+  <button class="tab" data-v="people" role="tab">People</button>
+  <button class="tab" data-v="iterations" role="tab">Iterations</button>
+  <button class="tab" data-v="insights" role="tab">Insights</button>
+  <button class="tab" data-v="items" role="tab">Work Items</button>
+</nav>
+
+<!-- OVERVIEW -->
+<section class="view on" id="v-overview">
+  <div class="kpis" id="kpis"></div>
+  <p class="hint">Click any area path row to drill into its work items.</p>
+  <div class="board"><table id="pivot"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+  <div class="grid2">
+    <div class="panel"><h3>State distribution</h3><div class="cbox"><canvas id="cDonut"></canvas></div></div>
+    <div class="panel"><h3>Area path composition</h3><div class="cbox"><canvas id="cAreaStack"></canvas></div></div>
+  </div>
+</section>
+
+<!-- PEOPLE -->
+<section class="view" id="v-people">
+  <div class="kpis" id="pKpis"></div>
+  <p class="hint">Workload per assignee. Click a row to see that person's items. Load balance flags anyone carrying over 1.5× the average open (not Done) story points.</p>
+  <div class="board"><table id="peoplePivot"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+  <div class="grid2b">
+    <div class="panel"><h3>Top assignees by open (not done) SP</h3><div class="cbox tall"><canvas id="cOpenLoad"></canvas></div></div>
+    <div class="panel"><h3>QA assignment coverage</h3><div class="cbox tall"><canvas id="cQA"></canvas></div></div>
+  </div>
+</section>
+
+<!-- ITERATIONS -->
+<section class="view" id="v-iterations">
+  <p class="hint">Iteration filter above still applies — clear it to compare all iterations side by side.</p>
+  <div class="grid2b">
+    <div class="panel"><h3>SP by state per iteration</h3><div class="cbox tall"><canvas id="cIterStack"></canvas></div></div>
+    <div class="panel"><h3>Delivered (7-Done) trend</h3><div class="cbox tall"><canvas id="cIterTrend"></canvas></div></div>
+  </div>
+  <div class="board"><table id="iterTable"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<!-- INSIGHTS -->
+<section class="view" id="v-insights">
+  <div class="kpis" id="hKpis"></div>
+  <p class="hint">Health flags respect the current filters. Click a flag to open the matching items.</p>
+  <div class="grid2b">
+    <div class="panel"><h3>Top tags by story points</h3><div class="cbox tall"><canvas id="cTags"></canvas></div></div>
+    <div class="panel"><h3>Bugs by area path</h3><div class="cbox tall"><canvas id="cBugs"></canvas></div></div>
+  </div>
+</section>
+
+<!-- ITEMS -->
+<section class="view" id="v-items">
+  <div class="items-meta" id="itemsMeta"></div>
+  <div class="board"><table id="itemsTable"><thead></thead><tbody></tbody></table></div>
+</section>
+
+</div>
+<script>
+const EMBEDDED_NAME = "Mastek_Velocity_09072026_1.csv";
+const DATA_URL = "data.csv"; // upload your daily CSV export to this exact filename, in the same folder as this HTML file
+const EMBEDDED = 
+[{"ID": "155517", "Work Item Type": "User Story", "Title": "[UI] Common and Advance pupil search", "Assigned To": "Rajeshkumar K <rajeshkumar.k@mastek.com>", "State": "2-Approved", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "CourseManagement; CourseMgmt-(M2); PORFR; Pupil membership; UI", "QA": "", "Pair": ""}, {"ID": "155542", "Work Item Type": "User Story", "Title": "[UI] Customise pupil course membership table", "Assigned To": "Rajeshkumar K <rajeshkumar.k@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "CourseManagement; CourseMgmt-(M2); DevSpillover; UI", "QA": "Akhil Saxena <Akhil.Saxena@mastek.com>", "Pair": ""}, {"ID": "155578", "Work Item Type": "User Story", "Title": "[UI] Update Pupil's Core Aim from Course Membership Screen", "Assigned To": "Rajeshkumar K <rajeshkumar.k@mastek.com>", "State": "2-Approved", "Area Path": "School\\School 2", "Story Points": "5", "Iteration Path": "School\\Iteration 128", "Tags": "CourseManagement; CourseMgmt-(M2); PORFR; Pupil membership; UI", "QA": "", "Pair": ""}, {"ID": "166840", "Work Item Type": "User Story", "Title": "[API] Populate Courses for Pupil course membership", "Assigned To": "Akshay Asari <Akshay.Asari@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "api; CourseManagement; CourseMgmt-(M2); Pupil membership", "QA": "Bhushan Sawant <bhushan.sawant@mastek.com>", "Pair": ""}, {"ID": "166842", "Work Item Type": "User Story", "Title": "[API] Save data for Customize Pupil course membership", "Assigned To": "Ajay Chavan <Ajay.Chavan@mastek.com>", "State": "7-Done", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 127", "Tags": "api; CourseManagement; CourseMgmt-(M2); Pupil membership", "QA": "Akhil Saxena <Akhil.Saxena@mastek.com>", "Pair": ""}, {"ID": "166843", "Work Item Type": "User Story", "Title": "[API] Get data for Customize Pupil course membership", "Assigned To": "Akshay Asari <Akshay.Asari@mastek.com>", "State": "7-Done", "Area Path": "School\\School 2", "Story Points": "2", "Iteration Path": "School\\Iteration 127", "Tags": "api; CourseManagement; CourseMgmt-(M2); Pupil membership", "QA": "Bhushan Sawant <bhushan.sawant@mastek.com>", "Pair": ""}, {"ID": "166846", "Work Item Type": "User Story", "Title": "[API] Enroll pupil to course instance with Data events", "Assigned To": "Umesh R. Tiwari <umesh.tiwari@mastek.com>", "State": "4-Development", "Area Path": "School\\School 2", "Story Points": "5", "Iteration Path": "School\\Iteration 128", "Tags": "api; CourseMgmt-(M2); Pupil membership", "QA": "", "Pair": ""}, {"ID": "170086", "Work Item Type": "User Story", "Title": "[API][Bogeyman] - Data export - Fetch course and course instance details", "Assigned To": "Ajay Chavan <Ajay.Chavan@mastek.com>", "State": "3-Analysis", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "api; CourseMgmt-(M2); CrossTeam", "QA": "", "Pair": ""}, {"ID": "179440", "Work Item Type": "User Story", "Title": "UI- API Call for Date change + Tab change + Radio Button change (data binding)", "Assigned To": "Manisha Munje <Manisha.Munje@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "1", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; CrossTeam; crossteamdependancy; Refined", "QA": "Sushma Gilbile <Sushma.Gilbile@mastek.com>", "Pair": ""}, {"ID": "180620", "Work Item Type": "User Story", "Title": "UI- Reg. Cert. - Dynamic Lesson/Session View with API-Based Attendance Calculations (Session & Lesson) for Secondary School and Primary School", "Assigned To": "Manisha Munje <Manisha.Munje@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Attendance", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "Sushma Gilbile <Sushma.Gilbile@mastek.com>", "Pair": ""}, {"ID": "206546", "Work Item Type": "User Story", "Title": "Embed the Phonics report in React", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "1", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "206551", "Work Item Type": "User Story", "Title": "Embed the EYFS report in React", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "3", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "TE", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "206556", "Work Item Type": "User Story", "Title": "Embed the Key Stage 1 report in React", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "1", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "206571", "Work Item Type": "User Story", "Title": "Embed the  Key Stage2 School comparison report in React", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "1", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "209185", "Work Item Type": "User Story", "Title": "[API] New POST API for SAVE+ EDIT + File/Link reference", "Assigned To": "Milind Kamble <milind.kamble@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ApplicantNotes", "QA": "", "Pair": ""}, {"ID": "209196", "Work Item Type": "User Story", "Title": "[API] Get API to view Notes", "Assigned To": "Sushil Kumar <Sushil.Kumar@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ApplicantNotes", "QA": "", "Pair": ""}, {"ID": "209197", "Work Item Type": "User Story", "Title": "[API] DELETE Notes", "Assigned To": "Milind Kamble <milind.kamble@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ApplicantNotes", "QA": "", "Pair": ""}, {"ID": "210251", "Work Item Type": "User Story", "Title": "[ATF2] [UI] [Insert] View Import \u2013 Layout, Breadcrumb, Title, Tile Cards [P2 for 126]", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Phoenix", "Story Points": "2", "Iteration Path": "Platform\\Iteration 127", "Tags": "ATF; ATF - Phase 2", "QA": "Deepashree Subramanian <deepashree.subramanian@mastek.com>", "Pair": ""}, {"ID": "210252", "Work Item Type": "User Story", "Title": "[ATF2] [BE] [Insert] Integrate External Kraken API 4 (Import API)", "Assigned To": "Milind Kamble <milind.kamble@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Phoenix", "Story Points": "3", "Iteration Path": "Platform\\Iteration 127", "Tags": "ATF; ATF - Phase 2", "QA": "", "Pair": ""}, {"ID": "210273", "Work Item Type": "User Story", "Title": "[ATF2] [UI] [Insert] View Import \u2013 Side Panel Layout", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "ATF; ATF - Phase 2; Dev-SpilloverFrom127; InDev-SpilloverFrom127", "QA": "", "Pair": ""}, {"ID": "210274", "Work Item Type": "User Story", "Title": "[ATF2] [UI] [Insert] View Import \u2013 Side Panel API Integration", "Assigned To": "Urmila Phadke <urmila.phadke@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "ATF; ATF - Phase 2; Dev-SpilloverFrom127; InDev-SpilloverFrom127", "QA": "", "Pair": ""}, {"ID": "210275", "Work Item Type": "User Story", "Title": "[ATF2] [UI] [Insert] View Import \u2013 Side Panel Dynamic Table", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "ATF; ATF - Phase 2; Dev-SpilloverFrom127; InDev-SpilloverFrom127; WithinTeam", "QA": "", "Pair": ""}, {"ID": "210281", "Work Item Type": "User Story", "Title": "[ATF2] [UI] [Insert] View Import \u2013 Filter UI and Selection - 1", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Phoenix", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "ATF; ATF - Phase 2; Dev-SpilloverFrom127; InDev-SpilloverFrom127", "QA": "Deepashree Subramanian <deepashree.subramanian@mastek.com>", "Pair": ""}, {"ID": "210998", "Work Item Type": "User Story", "Title": "[ATF2] [Insert] [API] Enhancement in existing API - To GET the view side panel data - For Matched record [Required]", "Assigned To": "Rajpal . <rajpal@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Phoenix", "Story Points": "1", "Iteration Path": "Platform\\Iteration 128", "Tags": "ATF; ATF - Phase 2; QA-SpilloverFrom127", "QA": "Vaibhav Dalavi <Vaibhav.Dalavi@parentpay.com>", "Pair": ""}, {"ID": "212005", "Work Item Type": "User Story", "Title": "[API] GET Contact Information - applicants/learnerId/details", "Assigned To": "Sushil Kumar <Sushil.Kumar@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ContactInfo; QA Spillover; Test_Failed_1", "QA": "Priyank Mishra <Priyank.Mishra@parentpay.com>", "Pair": ""}, {"ID": "212006", "Work Item Type": "User Story", "Title": "[API] POST Contact Information -  /api/v1/applicantcontact/PersonInformation", "Assigned To": "Sushil Kumar <Sushil.Kumar@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ContactInfo", "QA": "Krishnamraju G Konduru <krishnamraju.konduru@mastek.com>", "Pair": ""}, {"ID": "212007", "Work Item Type": "User Story", "Title": "[API] GET Home Life - Linked pupils Table in accordion", "Assigned To": "Pooja More <pooja.more@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; HomeLife", "QA": "", "Pair": ""}, {"ID": "212521", "Work Item Type": "User Story", "Title": "[API] POST Homelife - Add a child protection plan. Same api for add, edit, and delete (need to send in payload - operationType :  \"D\" delete )", "Assigned To": "Pooja More <pooja.more@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "API; Applicant Profile; HomeLife", "QA": "Sushma Mohanty <sushma.mohanty@parentpay.com>", "Pair": ""}, {"ID": "212523", "Work Item Type": "User Story", "Title": "[API] [Homelife] - Child protection plan get API", "Assigned To": "Pooja More <pooja.more@mastek.com>", "State": "6-Sign Off", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; HomeLife", "QA": "Priyank Mishra <Priyank.Mishra@parentpay.com>", "Pair": ""}, {"ID": "212678", "Work Item Type": "User Story", "Title": "[API] GET Languages section details (English)", "Assigned To": "Rajpal . <rajpal@mastek.com>", "State": "3-Analysis", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; LanguageAndIdentity", "QA": "", "Pair": ""}, {"ID": "212979", "Work Item Type": "User Story", "Title": "SWC OLAP API - Vacancy list SWC endpoint (doc v3)- Create API", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; CrossTeam; Hydra; SWC", "QA": "Mohammad Khan <Mohammad.Khan2@mastek.com>", "Pair": ""}, {"ID": "212980", "Work Item Type": "User Story", "Title": "SWC OLAP API - Vacancy list SWC endpoint - Design SP", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; CrossTeam; Hydra", "QA": "Mohammad Khan <Mohammad.Khan2@mastek.com>", "Pair": ""}, {"ID": "213934", "Work Item Type": "User Story", "Title": "[API] GET Previous school section details", "Assigned To": "Pooja More <pooja.more@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "Applicant_SchoolHistory", "QA": "", "Pair": ""}, {"ID": "213939", "Work Item Type": "User Story", "Title": "[API] POST Previous school add/edit/delete", "Assigned To": "Sushil Kumar <Sushil.Kumar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "Applicant_SchoolHistory; Test_Failed_1", "QA": "Sushma Mohanty <sushma.mohanty@parentpay.com>", "Pair": ""}, {"ID": "215172", "Work Item Type": "User Story", "Title": "Export in XML, pdf, Excel", "Assigned To": "Ajay Gejage <ajay.gejage@mastek.com>", "State": "2-Approved", "Area Path": "School\\Heimdall", "Story Points": "30", "Iteration Path": "School\\Iteration 129", "Tags": "", "QA": "", "Pair": ""}, {"ID": "219799", "Work Item Type": "User Story", "Title": "Implement server-side pagination on QN screen and remove sorting from Usage column", "Assigned To": "Omkar Raut <Omkar.Raut@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\School 2", "Story Points": "5", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "Akhil Saxena <Akhil.Saxena@mastek.com>", "Pair": "Swapnil Suryavanshi <swapnil.suryavanshi@parentpay.com>"}, {"ID": "219905", "Work Item Type": "User Story", "Title": "[api] Submit the TT cycle - Part 1", "Assigned To": "Mahesh Kumar <mahesh.kumar@mastek.com>", "State": "5-Testing", "Area Path": "School\\Griffin", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "DefineTT Cycle; Griffin-Q2'26", "QA": "Omkar Awasare <omkar.awasare@mastek.com>", "Pair": ""}, {"ID": "222094", "Work Item Type": "User Story", "Title": "P2 - PLASC OLAP API - PLASC Exclusions endpoint  - Design SP", "Assigned To": "Akshay Deshpande <akshay.deshpande@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "5", "Iteration Path": "OLAP\\Iteration 127", "Tags": "CrossTeam; Firebirds; PLASC", "QA": "Siddhant Ingole <siddhant.ingole@parentpay.com>", "Pair": ""}, {"ID": "222095", "Work Item Type": "User Story", "Title": "P2 - PLASC OLAP API - PLASC Exclusions endpoint - Create API", "Assigned To": "Akshay Deshpande <akshay.deshpande@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 127", "Tags": "CrossTeam; Firebirds; PLASC", "QA": "Siddhant Ingole <siddhant.ingole@parentpay.com>", "Pair": ""}, {"ID": "222776", "Work Item Type": "User Story", "Title": "[ATF] [BE] [Review ATF Upload] Create New Cancel API [Must for 126]", "Assigned To": "Urmila Phadke <urmila.phadke@mastek.com>", "State": "6-Sign Off", "Area Path": "Platform\\Phoenix", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "ATF; Dev-SpilloverFrom126; From125; QA-SpilloverFrom127; SpilloverFrom125; ui", "QA": "Deepashree Subramanian <deepashree.subramanian@mastek.com>", "Pair": ""}, {"ID": "222781", "Work Item Type": "User Story", "Title": "[API] SWC - Add class", "Assigned To": "Ajay Chavan <Ajay.Chavan@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "api; SWC", "QA": "Akhil Saxena <Akhil.Saxena@mastek.com>", "Pair": "Monali Soni <Monali.Soni@parentpay.com>"}, {"ID": "223008", "Work Item Type": "User Story", "Title": "[CTF] - [API] - Validate CTF Header and other containers", "Assigned To": "Shubhangi Khanorkar <Shubhangi.Khanorkar@mastek.com>", "State": "7-Done", "Area Path": "CTF\\CTF Import", "Story Points": "5", "Iteration Path": "CTF\\Iteration 127", "Tags": "", "QA": "Jyoti.Thange@parentpay.com <Jyoti.Thange@parentpay.com>", "Pair": ""}, {"ID": "223041", "Work Item Type": "User Story", "Title": "OLAP & Audit for Kinship", "Assigned To": "Amruta Bandgar <Amruta.bandgar@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "Autumn26Release", "QA": "", "Pair": "Rushikesh Tekale <rushikesh.tekale@parentpay.com>"}, {"ID": "223484", "Work Item Type": "User Story", "Title": "[API] SWC - Delete Class", "Assigned To": "Omkar Raut <Omkar.Raut@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\School 2", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "api; SWC", "QA": "Vivekanand Gitte <vivekanand.gitte@parentpay.com>", "Pair": ""}, {"ID": "224592", "Work Item Type": "User Story", "Title": "SLASC OLAP API - Pupil Characteristics V1 - Create API", "Assigned To": "Akshay Deshpande <akshay.deshpande@mastek.com>", "State": "5-Testing", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; Chimera; CrossTeam", "QA": "Mohammad Khan <Mohammad.Khan2@mastek.com>", "Pair": ""}, {"ID": "224593", "Work Item Type": "User Story", "Title": "SLASC OLAP API - Pupil Characteristics V1 - Design SP", "Assigned To": "Ameya Dighole <Ameya.Dighole@mastek.com>", "State": "5-Testing", "Area Path": "OLAP\\Spartans", "Story Points": "5", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; Chimera; CrossTeam", "QA": "Mohammad Khan <Mohammad.Khan2@mastek.com>", "Pair": ""}, {"ID": "224704", "Work Item Type": "User Story", "Title": "UI Changes for eFSM data - Enhancement of FSM with Category Dropdown and Last Verified Date Field", "Assigned To": "Saurav Anand <Saurav.Anand@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "Autumn26Release", "QA": "Kiran Yadav <Kiran.Yadav@parentpay.com>", "Pair": "Vartika Chhavi <vartika.chhavi@parentpay.com>"}, {"ID": "225736", "Work Item Type": "User Story", "Title": "[CTF] - [API] - [Database] Auto Delete Entries After 365 Days", "Assigned To": "Shubhangi Khanorkar <Shubhangi.Khanorkar@mastek.com>", "State": "5-Testing", "Area Path": "CTF\\CTF Import", "Story Points": "5", "Iteration Path": "CTF\\Iteration 128", "Tags": "", "QA": "Jyoti.Thange@parentpay.com <Jyoti.Thange@parentpay.com>", "Pair": ""}, {"ID": "226585", "Work Item Type": "User Story", "Title": "[API] Get QWAD data - Grid/Table, Search, Filter, Sorting and View Panel [Server-Side Search/Sort/Pagination]", "Assigned To": "Omkar Raut <Omkar.Raut@mastek.com>", "State": "4-Development", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "api; QWAD", "QA": "", "Pair": ""}, {"ID": "227326", "Work Item Type": "User Story", "Title": "[API] Get QWAD data from Catalogue", "Assigned To": "Akshay Asari <Akshay.Asari@mastek.com>", "State": "3-Analysis", "Area Path": "School\\School 2", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "api; QWAD", "QA": "", "Pair": ""}, {"ID": "227839", "Work Item Type": "Bug", "Title": "[Live][AppInsights] : Endpoints taking time more than 7 seconds - Course", "Assigned To": "Umesh R. Tiwari <umesh.tiwari@mastek.com>", "State": "4-Development", "Area Path": "School\\School 2", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "", "Pair": "Swapnil Suryavanshi <swapnil.suryavanshi@parentpay.com>"}, {"ID": "227840", "Work Item Type": "User Story", "Title": "[sp] [api] GET Tiers and their associated year groups", "Assigned To": "Chetan Poojari <Chetan.Poojari@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "2", "Iteration Path": "School\\Iteration 127", "Tags": "DefineTT Cycle; Griffin-Q2'26", "QA": "Chetan Pawar <Chetan.Pawar@parentpay.com>", "Pair": "Hardik Yadav <Hardik.Yadav@parentpay.com>"}, {"ID": "229377", "Work Item Type": "User Story", "Title": "[fn_GetPupilSENStatus] & [fn_GetPupilFirstLanguage] - Implement dynamic academic year changes and insert data into PupilOnRoll", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "3", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": "Ashish Nakade <ashish.nakade@parentpay.com>"}, {"ID": "229378", "Work Item Type": "User Story", "Title": "Modify - PupilPersoanl (sp) - Modify for required transformation changes & fetch data from pupilonroll table", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "3", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": ""}, {"ID": "229685", "Work Item Type": "Activity", "Title": "Assessment API Repository Clone, understanding, running from local - Vidya", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 126", "Tags": "Assessments", "QA": "", "Pair": ""}, {"ID": "229686", "Work Item Type": "Activity", "Title": "Assessment API Repository Clone, understanding, running from local", "Assigned To": "Uday Arkhel <uday.arkhel@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 126", "Tags": "Assessments", "QA": "", "Pair": ""}, {"ID": "229690", "Work Item Type": "User Story", "Title": "[Spike] - AY year setup SP logic", "Assigned To": "Umesh R. Tiwari <umesh.tiwari@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "QA spillover", "QA": "", "Pair": ""}, {"ID": "229942", "Work Item Type": "User Story", "Title": "[CTF] - [API] - Upload CTF Screen - Header level Validations - Virus scan", "Assigned To": "Maruthupandi M <maruthupandi@mastek.com>", "State": "5-Testing", "Area Path": "CTF\\CTF Import", "Story Points": "2", "Iteration Path": "CTF\\Iteration 128", "Tags": "", "QA": "Ankush Bhure <Ankush.Bhure@parentpay.com>", "Pair": ""}, {"ID": "230001", "Work Item Type": "User Story", "Title": "[UI] Allow clearing all Course Manager filters and applying without requiring a selection", "Assigned To": "Rajeshkumar K <rajeshkumar.k@mastek.com>", "State": "7-Done", "Area Path": "School\\School 2", "Story Points": "1", "Iteration Path": "School\\Iteration 127", "Tags": "UI", "QA": "Akhil Saxena <Akhil.Saxena@mastek.com>", "Pair": ""}, {"ID": "230083", "Work Item Type": "User Story", "Title": "[Notifications] Update SEND endpoint to support recipient IDs based on recipient type - Part1", "Assigned To": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 127", "Tags": "Notifications", "QA": "", "Pair": "Shabbir Khan <shabbir.khan@mastek.com>"}, {"ID": "230087", "Work Item Type": "User Story", "Title": "Assessments Spike", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 126", "Tags": "Assessments", "QA": "", "Pair": ""}, {"ID": "230115", "Work Item Type": "User Story", "Title": "[CTF] - [API] - Validate CTF Header details", "Assigned To": "Maruthupandi M <maruthupandi@mastek.com>", "State": "7-Done", "Area Path": "CTF\\CTF Import", "Story Points": "5", "Iteration Path": "CTF\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "230162", "Work Item Type": "User Story", "Title": "Drill Down | Pupil Report and Staff Report | Update Template base' text in the saved report grid", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "3", "Iteration Path": "MAT Dashboards\\Iteration 126", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "230164", "Work Item Type": "Activity", "Title": "SWC OLAP API - Staff Absence - Create automation test cases", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "", "Pair": ""}, {"ID": "230174", "Work Item Type": "User Story", "Title": "Implement automation for DrillDown report for Lesson Attendance - UI", "Assigned To": "Sandip Jare <Sandip.Jare@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "5", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": ""}, {"ID": "230374", "Work Item Type": "User Story", "Title": "Wrapper Get API: User-defined - (Static Data)", "Assigned To": "Manoj Sharma <manoj.sharma@mastek.com>", "State": "7-Done", "Area Path": "School\\Heimdall", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "Alka Ghuge <alka.ghuge@parentpay.com>", "Pair": ""}, {"ID": "230381", "Work Item Type": "User Story", "Title": "Wrapper Get API: Conduct - (Static data)", "Assigned To": "Manoj Sharma <manoj.sharma@mastek.com>", "State": "7-Done", "Area Path": "School\\Heimdall", "Story Points": "2", "Iteration Path": "School\\Iteration 127", "Tags": "", "QA": "Prashant Bhagwat <Prashant.Bhagwat@parentpay.com>", "Pair": ""}, {"ID": "230382", "Work Item Type": "User Story", "Title": "Wrapper Get API: User Defined Groups - (Static Data)", "Assigned To": "Manoj Sharma <manoj.sharma@mastek.com>", "State": "3-Analysis", "Area Path": "School\\Heimdall", "Story Points": "2", "Iteration Path": "School\\Iteration 129", "Tags": "", "QA": "", "Pair": ""}, {"ID": "230387", "Work Item Type": "User Story", "Title": "Wrapper Get API: Subject Classes - (Static Data)", "Assigned To": "Manoj Sharma <manoj.sharma@mastek.com>", "State": "7-Done", "Area Path": "School\\Heimdall", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "Prashant Bhagwat <Prashant.Bhagwat@parentpay.com>", "Pair": ""}, {"ID": "230391", "Work Item Type": "User Story", "Title": "Wrapper Get API: Year Group - (Static Data)", "Assigned To": "Manoj Sharma <manoj.sharma@mastek.com>", "State": "7-Done", "Area Path": "School\\Heimdall", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "Alka Ghuge <alka.ghuge@parentpay.com>", "Pair": ""}, {"ID": "230420", "Work Item Type": "Activity", "Title": "Notifications repository, setup locally, test and debug", "Assigned To": "Shabbir Khan <shabbir.khan@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 126", "Tags": "Notifications", "QA": "", "Pair": "Dipali Chaudhari <dipali.chaudhari@parentpay.com>"}, {"ID": "230424", "Work Item Type": "User Story", "Title": "[API] [Welfare concern] Add welfare concern", "Assigned To": "Rajpal . <rajpal@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "SafeguardingMenu", "QA": "", "Pair": ""}, {"ID": "230439", "Work Item Type": "Activity", "Title": "Notifications repository, setup locally, test and debug", "Assigned To": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 126", "Tags": "Notifications", "QA": "", "Pair": "Dipali Chaudhari <dipali.chaudhari@parentpay.com>"}, {"ID": "230852", "Work Item Type": "User Story", "Title": "API - GET - Kinship category data", "Assigned To": "Amruta Bandgar <Amruta.bandgar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "Autumn26Release", "QA": "Kiran Yadav <Kiran.Yadav@parentpay.com>", "Pair": ""}, {"ID": "230858", "Work Item Type": "User Story", "Title": "Schema changes - Attendance Record and Attendance Session", "Assigned To": "Manesh N.Pawar <Manesh.Pawar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "1", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "API", "QA": "Anand Arya <Anand.Arya@parentpay.com>", "Pair": ""}, {"ID": "231125", "Work Item Type": "Activity", "Title": "Explore Conduct and Admin Console in SIMS, including Dashboard, Conduct Events, Academic Year, and Assessment modules", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "1", "Iteration Path": "Pupil Domain\\Iteration 124", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "231127", "Work Item Type": "Activity", "Title": "Interventions automation setup has been completed, including repository clone and NPM installation", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "1", "Iteration Path": "Pupil Domain\\Iteration 124", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "231132", "Work Item Type": "User Story", "Title": "[API] Get - Customise Table for Post-16 Census View for Previous Planned Qual and Planned Non-qual hours", "Assigned To": "Omkar Raut <Omkar.Raut@mastek.com>", "State": "5-Testing", "Area Path": "School\\School 2", "Story Points": "1", "Iteration Path": "School\\Iteration 128", "Tags": "POS-PreviousInfo; POST-16; UI", "QA": "Vivekanand Gitte <vivekanand.gitte@parentpay.com>", "Pair": ""}, {"ID": "231140", "Work Item Type": "User Story", "Title": "[API] Save - Customise Table for Post-16 Census View for Previous Planned Qual and Non qual hours", "Assigned To": "Omkar Raut <Omkar.Raut@mastek.com>", "State": "5-Testing", "Area Path": "School\\School 2", "Story Points": "1", "Iteration Path": "School\\Iteration 128", "Tags": "api; POS-PreviousInfo; POST-16", "QA": "Mandar Deshpande <Mandar.Deshpande@parentpay.com>", "Pair": ""}, {"ID": "231143", "Work Item Type": "User Story", "Title": "[sp] [api] - NG Events - 1. Create Room Closure", "Assigned To": "Mahesh Kumar <mahesh.kumar@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "3", "Iteration Path": "School\\Iteration 127", "Tags": "NG Events for Cover", "QA": "Omkar Awasare <omkar.awasare@mastek.com>", "Pair": ""}, {"ID": "231440", "Work Item Type": "Activity", "Title": "Conduct Accessibility Testing using light house", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 126", "Tags": "", "QA": "", "Pair": ""}, {"ID": "231467", "Work Item Type": "User Story", "Title": "API - Finalize - Delete Attendance Records for academic year", "Assigned To": "Manesh N.Pawar <Manesh.Pawar@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Attendance", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API", "QA": "", "Pair": ""}, {"ID": "231572", "Work Item Type": "User Story", "Title": "Handle impact of notification banner on Reports UI", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "2", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "231671", "Work Item Type": "User Story", "Title": "[sp] [api] Create Audit messages for Apply timetable", "Assigned To": "Chetan Poojari <Chetan.Poojari@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "ApplyTimetable; Griffin-Q2'26", "QA": "Omkar Awasare <omkar.awasare@mastek.com>", "Pair": ""}, {"ID": "231733", "Work Item Type": "Activity", "Title": "Software installation and SIMs recording", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 126", "Tags": "", "QA": "", "Pair": ""}, {"ID": "231788", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][7] Implement mapping for \"sims.asm_assessment_mapping_grade_map\"", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "3-Analysis", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "231792", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][1] Implement mapping for \"sims.asm_resource\"", "Assigned To": "Uday Arkhel <uday.arkhel@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 127", "Tags": "Assessments; EXT", "QA": "Gayathri Devi <Gayathri.Devi@mastek.com>", "Pair": ""}, {"ID": "231794", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][2] Implement mapping for \"sims.asm_ampark_file_version\"", "Assigned To": "Shabbir Khan <shabbir.khan@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "Hari Saragadam <Hari.saragadam@mastek.com>", "Pair": ""}, {"ID": "231875", "Work Item Type": "User Story", "Title": "[PR] [UI] [Landing Page] Template Search by name - Search Auto-Suggest Dropdown", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "3-Analysis", "Area Path": "Platform\\Phoenix", "Story Points": "3", "Iteration Path": "Platform\\Iteration 129", "Tags": "Mastek; ParentalReporting; PR; ui", "QA": "", "Pair": ""}, {"ID": "231998", "Work Item Type": "User Story", "Title": "Print table UI: Configuration & Basic print view.", "Assigned To": "Ajay Gejage <ajay.gejage@mastek.com>", "State": "7-Done", "Area Path": "School\\Heimdall", "Story Points": "5", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "232157", "Work Item Type": "Activity", "Title": "Functional Testing in Progress for Negative Events, Positive Events, Conduct Events, Detentions, and Dashboard Functionality", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "", "Pair": ""}, {"ID": "232160", "Work Item Type": "User Story", "Title": "[Assessment] POC: Azure Blob XML listing with filtering and hierarchy view", "Assigned To": "Uday Arkhel <uday.arkhel@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 126", "Tags": "Assessments", "QA": "", "Pair": ""}, {"ID": "232179", "Work Item Type": "User Story", "Title": "API - Staging - Delete Attendance Session for academic year", "Assigned To": "Manesh N.Pawar <Manesh.Pawar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Refined", "QA": "Anand Arya <Anand.Arya@parentpay.com>", "Pair": ""}, {"ID": "232196", "Work Item Type": "User Story", "Title": "Census API (Pupil Detail API) performance issue on PRD shards-6,7", "Assigned To": "Madhu Mongam <Madhu.Mongam@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "5", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "", "Pair": "Gourav Dalvi <Gourav.Dalvi@parentpay.com>"}, {"ID": "232238", "Work Item Type": "User Story", "Title": "Remove Flagger for Conduct and Absence banding Report", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "2", "Iteration Path": "MAT Dashboards\\Iteration 126", "Tags": "Mastek", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "232249", "Work Item Type": "Activity", "Title": "Setup autoscaling of event hub", "Assigned To": "Sasmit Mhatre <sasmit.mhatre@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Attendance", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": "Anubhav Mittal <anubhav.mittal@parentpay.com>"}, {"ID": "232293", "Work Item Type": "User Story", "Title": "[sp] [api] - NG Events - 3. Edit Room Closure", "Assigned To": "Mahesh Kumar <mahesh.kumar@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "2", "Iteration Path": "School\\Iteration 127", "Tags": "NG Events for Cover", "QA": "Omkar Awasare <omkar.awasare@mastek.com>", "Pair": ""}, {"ID": "232295", "Work Item Type": "User Story", "Title": "[sp] [api] - NG Events - 2. Delete Room Closure", "Assigned To": "Mahesh Kumar <mahesh.kumar@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "2", "Iteration Path": "School\\Iteration 127", "Tags": "NG Events for Cover", "QA": "Omkar Awasare <omkar.awasare@mastek.com>", "Pair": ""}, {"ID": "232368", "Work Item Type": "User Story", "Title": "API - Staging - Delete Attendance records for academic year", "Assigned To": "Manesh N.Pawar <Manesh.Pawar@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Attendance", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Refined", "QA": "Anand Arya <Anand.Arya@parentpay.com>", "Pair": ""}, {"ID": "232494", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][7] Create NG database structure for sims.asm_assessment_mapping_grade_map", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "232497", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][1] Create NG database structure for sims.asm_resource", "Assigned To": "Uday Arkhel <uday.arkhel@mastek.com>", "State": "6-Sign Off", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "Gayathri Devi <Gayathri.Devi@mastek.com>", "Pair": ""}, {"ID": "232499", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][2] Create NG database structure for sims.asm_ampark_file_version", "Assigned To": "Shabbir Khan <shabbir.khan@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "Hari Saragadam <Hari.saragadam@mastek.com>", "Pair": ""}, {"ID": "232521", "Work Item Type": "User Story", "Title": "API - Finalize - Delete Attendance Sessions record for academic year", "Assigned To": "Manesh N.Pawar <Manesh.Pawar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "API", "QA": "Tushar Sarmalkar <Tushar.Sarmalkar@mastek.com>", "Pair": ""}, {"ID": "232526", "Work Item Type": "Activity", "Title": "[Assessments - Extraction][7] Perform E2E validation for sims.asm_assessment_mapping_grade_map extraction and mapping", "Assigned To": "Shabbir Khan <shabbir.khan@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "232527", "Work Item Type": "Activity", "Title": "[Assessments - Extraction][1] Perform E2E validation for sims.asm_resource extraction and mapping", "Assigned To": "Uday Arkhel <uday.arkhel@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "232528", "Work Item Type": "Activity", "Title": "[Assessments - Extraction][2] Perform E2E validation for sims.asm_ampark_file_version extraction and mapping", "Assigned To": "Shabbir Khan <shabbir.khan@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "232646", "Work Item Type": "User Story", "Title": "GAPI | Pupil History | Write API", "Assigned To": "Amruta Bandgar <Amruta.bandgar@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "GAPI; Mastek", "QA": "", "Pair": ""}, {"ID": "232896", "Work Item Type": "Activity", "Title": "Teacher cluster node utilization and tuning - Pre", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "4-Development", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "232974", "Work Item Type": "User Story", "Title": "Remove Unwanted and Unused Flagger from Code", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "3", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "Mastek", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "232985", "Work Item Type": "User Story", "Title": "Verify Welsh translations for drill down report", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "5", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "Mastek", "QA": "Anju Panickar <anju.panickar@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "233062", "Work Item Type": "Activity", "Title": "Conduct module KT and SIMS Setup", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 126", "Tags": "", "QA": "", "Pair": ""}, {"ID": "233166", "Work Item Type": "Activity", "Title": "Catalina Performance Testing - setup and configuration", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 126", "Tags": "", "QA": "", "Pair": ""}, {"ID": "233169", "Work Item Type": "Activity", "Title": "Execute Catalina Performance Scripts", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "", "Pair": ""}, {"ID": "233254", "Work Item Type": "Activity", "Title": "ESS cluster service migration nonprod", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 127", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "233255", "Work Item Type": "User Story", "Title": "[ATF 2] [UI] [Insert] Import record trigger", "Assigned To": "Urmila Phadke <urmila.phadke@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "ATF - Phase 2; Dev-SpilloverFrom127; InDev-SpilloverFrom127; ui", "QA": "Uday Bodireddi <Uday.bodireddi@mastek.com>", "Pair": ""}, {"ID": "233298", "Work Item Type": "User Story", "Title": "API - POST Kinship category", "Assigned To": "Amruta Bandgar <Amruta.bandgar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "Autumn26Release", "QA": "Kiran Yadav <Kiran.Yadav@parentpay.com>", "Pair": ""}, {"ID": "233661", "Work Item Type": "User Story", "Title": "[Basilisk] | Extraction | Boarder status category for Independent Schools", "Assigned To": "Sanyogita Sapkal <Sanyogita.Sapkal@mastek.com>", "State": "5-Testing", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "CrossTeam", "QA": "", "Pair": ""}, {"ID": "233662", "Work Item Type": "User Story", "Title": "[Basilisk] | Extraction | SEN Need type Category for Independent schools", "Assigned To": "Bhushan Pawar <Bhushan.Pawar@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "CrossTeam", "QA": "", "Pair": "Himangi Pawar <Himangi.Pawar@parentpay.com>"}, {"ID": "233664", "Work Item Type": "Bug", "Title": "Kraken - Future Detention getting reported in last 30 days", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "0", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "Siddhant Ingole <siddhant.ingole@parentpay.com>", "Pair": ""}, {"ID": "233676", "Work Item Type": "Bug", "Title": "Kraken - Check the last 30 / last 7 days logic for all API", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "0", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "Siddhant Ingole <siddhant.ingole@parentpay.com>", "Pair": ""}, {"ID": "233677", "Work Item Type": "User Story", "Title": "Kraken - Implement dynamic AY changes in all API", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "Siddhant Ingole <siddhant.ingole@parentpay.com>", "Pair": ""}, {"ID": "233766", "Work Item Type": "User Story", "Title": "[sp] [api] - Audit Base Setup - 5.1 Apply Cover for Room - Individual Event", "Assigned To": "Mahesh Kumar <mahesh.kumar@mastek.com>", "State": "3-Analysis", "Area Path": "School\\Griffin", "Story Points": "5", "Iteration Path": "School\\Iteration 128", "Tags": "NG Events for Cover", "QA": "", "Pair": "Nikhil Wankhade <Nikhil.Wankhade@parentpay.com>"}, {"ID": "233828", "Work Item Type": "User Story", "Title": "[api] Search by TT cycle name", "Assigned To": "Chetan Poojari <Chetan.Poojari@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "3", "Iteration Path": "School\\Iteration 127", "Tags": "DefineTT Cycle; Griffin-Q2'26", "QA": "Sagar Gat <sagar.gat@parentpay.com>", "Pair": ""}, {"ID": "233930", "Work Item Type": "User Story", "Title": "[Basilisk] | API| Boarder status category lookup API", "Assigned To": "Sanyogita Sapkal <Sanyogita.Sapkal@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "CrossTeam", "QA": "", "Pair": ""}, {"ID": "234073", "Work Item Type": "User Story", "Title": "Pupil Attendance V2 | Funding & monitoring | API Performance Issue", "Assigned To": "Madhu Mongam <Madhu.Mongam@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Gourav Dalvi <Gourav.Dalvi@parentpay.com>"}, {"ID": "234122", "Work Item Type": "User Story", "Title": "Column grids are not displaying for headers (For all tabs - Firefox browser)", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "234124", "Work Item Type": "User Story", "Title": "Report Cards \u2013 Column Distortion", "Assigned To": "Aditya Patil <aditya.patil@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "234128", "Work Item Type": "User Story", "Title": "Report Cards \u2013 Filter Display Issue", "Assigned To": "Aditya Patil <aditya.patil@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "234135", "Work Item Type": "User Story", "Title": "Exclusion and suspension - Filter - if reason option is long then after selection it is going out of the selection text box.", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "234549", "Work Item Type": "Activity", "Title": "Daily Progress Update \u2013 ESS Authorization Service & Conduct Module Setup with Blockers", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "", "Pair": ""}, {"ID": "234615", "Work Item Type": "User Story", "Title": "Implement automation for DrillDown report for Lesson Attendance - Data Validation", "Assigned To": "Sandip Jare <Sandip.Jare@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "5", "Iteration Path": "MAT Dashboards\\Iteration 127", "Tags": "", "QA": "", "Pair": ""}, {"ID": "234693", "Work Item Type": "Activity", "Title": "Performance setup", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "", "Pair": ""}, {"ID": "234728", "Work Item Type": "User Story", "Title": "Identify Assessment Tables and Columns - 2", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 127", "Tags": "Assessments", "QA": "", "Pair": ""}, {"ID": "235032", "Work Item Type": "User Story", "Title": "[sp] [api] - NG Events - 4. Absence - Additional fields", "Assigned To": "Mahesh Kumar <mahesh.kumar@mastek.com>", "State": "2-Approved", "Area Path": "School\\Griffin", "Story Points": "2", "Iteration Path": "School\\Iteration 129", "Tags": "NG Events for Cover", "QA": "Omkar Awasare <omkar.awasare@mastek.com>", "Pair": ""}, {"ID": "235056", "Work Item Type": "User Story", "Title": "[Assessment] POC: Fetch XML files from Azure", "Assigned To": "Uday Arkhel <uday.arkhel@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 127", "Tags": "Assessments", "QA": "", "Pair": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>"}, {"ID": "235538", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, AP Type of Setting, AP Provider Reason] [UI] Permission and flaggr", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Phoenix", "Story Points": "1", "Iteration Path": "Platform\\Iteration 128", "Tags": "APProviderReason; APProvisionPlacement-Lookup; APTypeofSetting; Lookup; Mastek; ui", "QA": "", "Pair": ""}, {"ID": "235539", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, AP Type of Setting, AP Provider Reason] [UI] Navigation to AP Primary Placement Reasons Page, AP Type of Setting Page, AP Provider Reason Page [For 128]", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "3-Analysis", "Area Path": "Platform\\Phoenix", "Story Points": "1", "Iteration Path": "Platform\\Iteration 128", "Tags": "APProviderReason; APProvisionPlacement-Lookup; APTypeofSetting; Dependency; Lookup; Mastek; Predecessor; ui", "QA": "", "Pair": ""}, {"ID": "235543", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, AP Type of Setting, AP Provider Reason] [UI] Overflow Menu Options", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Phoenix", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "APProviderReason; APProvisionPlacement-Lookup; APTypeofSetting; Dependency; Lookup; Mastek; Predecessor; ui", "QA": "", "Pair": ""}, {"ID": "235563", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, AP Type of Setting, AP Provider Reason] [BE] [API] Create a New Common GET API to Retrieve AP Reason, AP Type of Setting, AP Provider Reason Lookup Records -Get API - 4 [For 128]", "Assigned To": "Urmila Phadke <urmila.phadke@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "128; API; APProviderReason; APProvisionPlacement-Lookup; APTypeofSetting; BE; Lookup; Mastek", "QA": "", "Pair": ""}, {"ID": "235565", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, Type of Setting, AP Provider Reason] [API] [POST API] Create Common API for Make active / Inactive an AP Reason, Type of Setting, AP Provider Reason Record Endpoint - 7 [For 128]", "Assigned To": "Urmila Phadke <urmila.phadke@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "API; APProviderReason; AP-Reason; APTypeofSetting; BE; Dependency; Lookup; Predecessor", "QA": "", "Pair": ""}, {"ID": "235566", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, AP Type of Setting, AP Provider Reason] [API] [Delete] Create a Common Delete API for an AP Reason, AP Type of Setting, AP Provider Reason Record Endpoint -  Delete API - 6 [For 128]", "Assigned To": "Ashwin Bhawsar <Ashwin.Bhawsar@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "API; APProviderReason; AP-Reason; APTypeofSetting; BE; Dependency; Lookup; Mastek; Predecessor", "QA": "", "Pair": ""}, {"ID": "235577", "Work Item Type": "Activity", "Title": "Master test plan creation", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "1", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "", "QA": "", "Pair": ""}, {"ID": "235578", "Work Item Type": "User Story", "Title": "CTF - Update API \"api/data-export/v1/pupil/pupil-details\" as mainEmailAddress field is returning null every time", "Assigned To": "Akshay Deshpande <akshay.deshpande@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "Saiprasad Sonkusare <saiprasad.sonkusare@parentpay.com>", "Pair": ""}, {"ID": "236169", "Work Item Type": "User Story", "Title": "[PR] [Analysis] Validate if Dev Expressed can support Parental Reporting Functionality", "Assigned To": "Ashwin Bhawsar <Ashwin.Bhawsar@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Phoenix", "Story Points": "5", "Iteration Path": "Platform\\Iteration 127", "Tags": "ParentalReporting; PR", "QA": "", "Pair": ""}, {"ID": "236299", "Work Item Type": "Activity", "Title": "Kiuwan Integration", "Assigned To": "Ashish Bansal <Ashish.bansal@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "236506", "Work Item Type": "User Story", "Title": "[API] To fetch Medical Conditions + Medical Event Types", "Assigned To": "Shubhangi Khanorkar <Shubhangi.Khanorkar@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\Leviathan", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "Jyoti.Thange@parentpay.com <Jyoti.Thange@parentpay.com>", "Pair": ""}, {"ID": "236655", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][16] Implement mapping for \"sims.asm_tpp_subject_year_link\"", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "236656", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][17] Implement mapping for \"sims.asm_tpp_strand\"", "Assigned To": "Shabbir Khan <shabbir.khan@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "Hari Saragadam <Hari.saragadam@mastek.com>", "Pair": ""}, {"ID": "236659", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][16] Implement mapping for \"sims.asm_tpp_category\"", "Assigned To": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>", "State": "6-Sign Off", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "Gayathri Devi <Gayathri.Devi@mastek.com>", "Pair": ""}, {"ID": "236701", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][16] Create NG database structure for sims.asm_tpp_category", "Assigned To": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "236725", "Work Item Type": "Activity", "Title": "[Assessments - Extraction][5] Full Sync Testing & Data validation for sims.asm_omr_pattern", "Assigned To": "Hari Saragadam <Hari.saragadam@mastek.com>", "State": "5-Testing", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": "Hari Saragadam <Hari.saragadam@mastek.com>"}, {"ID": "236786", "Work Item Type": "User Story", "Title": "Summer Census API | Pupil/Details | pupil/Indicators | Performance Bottleneck", "Assigned To": "Madhu Mongam <Madhu.Mongam@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "5", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Gourav Dalvi <Gourav.Dalvi@parentpay.com>"}, {"ID": "237277", "Work Item Type": "User Story", "Title": "Kraken - Implement dynamic AY changes in all SPs", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 127", "Tags": "", "QA": "Siddhant Ingole <siddhant.ingole@parentpay.com>", "Pair": "Gorakshanath Shejal <gorakshanath.shejal@parentpay.com>"}, {"ID": "237461", "Work Item Type": "Activity", "Title": "[DevOps] ESS nonprod cluster cleanup", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "2-Approved", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "237626", "Work Item Type": "User Story", "Title": "Automation of API for School", "Assigned To": "Kishor Ambare <Kishor.Ambare@mastek.com>", "State": "4-Development", "Area Path": "School\\Heimdall", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "237650", "Work Item Type": "User Story", "Title": "API | Refactor and create v2 version for GET Leavers advance search details", "Assigned To": "Rohit Tiwari <rohit.tiwari2@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "237653", "Work Item Type": "User Story", "Title": "API | Refactor and create v2 version for POST  - Leavers / leavers - details", "Assigned To": "Bhushan Pawar <Bhushan.Pawar@mastek.com>", "State": "2-Approved", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "237654", "Work Item Type": "User Story", "Title": "API | Refactor and create v2 version for POST Individual leavers edit", "Assigned To": "Sanyogita Sapkal <Sanyogita.Sapkal@mastek.com>", "State": "2-Approved", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 129", "Tags": "", "QA": "", "Pair": ""}, {"ID": "237656", "Work Item Type": "User Story", "Title": "API | Refactor and create v2 version for POST leavers bulk edit", "Assigned To": "Sanyogita Sapkal <Sanyogita.Sapkal@mastek.com>", "State": "2-Approved", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "237657", "Work Item Type": "User Story", "Title": "API | Refactor and create v2 version for POST leavers bulk re-enroll", "Assigned To": "Amruta Bandgar <Amruta.bandgar@mastek.com>", "State": "2-Approved", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "237673", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][6] Implement mapping for \"sims.asm_assessment_mapping_definition\"", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 127", "Tags": "Assessments; EXT", "QA": "Pratik Kadam <pratik.kadam@parentpay.com>", "Pair": ""}, {"ID": "237674", "Work Item Type": "User Story", "Title": "[Assessments - Extraction][6] Create NG database structure for \"sims.asm_assessment_mapping_definition\"", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 127", "Tags": "Assessments; EXT", "QA": "Pratik Kadam <pratik.kadam@parentpay.com>", "Pair": ""}, {"ID": "237675", "Work Item Type": "Activity", "Title": "[Assessments - Extraction][6] Perform E2E validation for sims.asm_assessment_mapping_definition and mapping", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Platform 1", "Story Points": "2", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; EXT", "QA": "", "Pair": ""}, {"ID": "237676", "Work Item Type": "Activity", "Title": "Setup Pipeline for Pre Env Scaleup and Scaledown", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": "Anubhav Mittal <anubhav.mittal@parentpay.com>"}, {"ID": "237678", "Work Item Type": "Activity", "Title": "Scaling VMSS node", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": "Anubhav Mittal <anubhav.mittal@parentpay.com>"}, {"ID": "237680", "Work Item Type": "Activity", "Title": "Script for Scaling pods", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": "Anubhav Mittal <anubhav.mittal@parentpay.com>"}, {"ID": "237792", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) - Off-Roll function", "Assigned To": "Sunil Khunger <sunil.khunger@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API", "QA": "Mohammad Khan <Mohammad.Khan2@mastek.com>", "Pair": "Amruta Bandgar <Amruta.bandgar@mastek.com>"}, {"ID": "237904", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) - Early Year Funding SP", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; Mastek", "QA": "", "Pair": ""}, {"ID": "237934", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) - School details SP", "Assigned To": "Sunil Khunger <sunil.khunger@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; Mastek", "QA": "", "Pair": ""}, {"ID": "237946", "Work Item Type": "User Story", "Title": "Extract XSD Validation which are present in Templet Import for SIMS7", "Assigned To": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 127", "Tags": "Assessments", "QA": "", "Pair": ""}, {"ID": "237947", "Work Item Type": "Bug", "Title": "When a user attempts to save changes in the Home Exclusions and Suspensions view, the application fails to complete the operation and returns a 500 Internal Server Error", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "3-Analysis", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "237950", "Work Item Type": "User Story", "Title": "[sp] - Clean-up unused Academic Year specific code and scripts", "Assigned To": "Chetan Poojari <Chetan.Poojari@mastek.com>", "State": "2-Approved", "Area Path": "School\\Griffin", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "AYSetup; Griffin-Q2'26", "QA": "", "Pair": ""}, {"ID": "238065", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) - learning aim SP", "Assigned To": "Akshay Deshpande <akshay.deshpande@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "5", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; Mastek", "QA": "", "Pair": ""}, {"ID": "238083", "Work Item Type": "Activity", "Title": "Timeout error in schools-api build stage CI pipeline", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 127", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "238086", "Work Item Type": "User Story", "Title": "Enhanced automation test suit for Lesson attendance - UI", "Assigned To": "Sandip Jare <Sandip.Jare@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "5", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "Mastek", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": ""}, {"ID": "238090", "Work Item Type": "Bug", "Title": "Updating School ExternalId for ApplicantExternalId creates a new record instead of updating existing record", "Assigned To": "Sushil Kumar <Sushil.Kumar@mastek.com>", "State": "New", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "238142", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) -Prior attainment SP", "Assigned To": "Ameya Dighole <Ameya.Dighole@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API; Mastek", "QA": "", "Pair": ""}, {"ID": "238358", "Work Item Type": "User Story", "Title": "[Assessments] POC for XML File Upload and XSD Validation via .NET API", "Assigned To": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 127", "Tags": "Assessments", "QA": "", "Pair": ""}, {"ID": "238504", "Work Item Type": "User Story", "Title": "[sp] [api] Create Audit messages for Apply timetable - Integration events", "Assigned To": "Chetan Poojari <Chetan.Poojari@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "ApplyTimetable; Griffin-Q2'26", "QA": "Omkar Awasare <omkar.awasare@mastek.com>", "Pair": ""}, {"ID": "238614", "Work Item Type": "User Story", "Title": "Summer Census API | Funding/Monitoring | SEN/Send | Performance Bottleneck", "Assigned To": "Madhu Mongam <Madhu.Mongam@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "5", "Iteration Path": "OLAP\\Iteration 128", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Gourav Dalvi <Gourav.Dalvi@parentpay.com>"}, {"ID": "238627", "Work Item Type": "User Story", "Title": "Summer Census API | Alternative-Provision | Performance Bottleneck", "Assigned To": "Madhu Mongam <Madhu.Mongam@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Gourav Dalvi <Gourav.Dalvi@parentpay.com>"}, {"ID": "239080", "Work Item Type": "Activity", "Title": "[DevOps] ESS cluster service migration Prod", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "4-Development", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "239092", "Work Item Type": "Activity", "Title": "[DevOps] Log analytics workspace Investigation for ESS Platform service", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "239158", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) - (GetPupilIndicators,GetPupilFundingMonitoringDetails,GetPupilTopUpFundingDetails) - SP", "Assigned To": "Sunil Khunger <sunil.khunger@mastek.com>", "State": "5-Testing", "Area Path": "OLAP\\Spartans", "Story Points": "5", "Iteration Path": "OLAP\\Iteration 128", "Tags": "", "QA": "", "Pair": "Ashish Nakade <ashish.nakade@parentpay.com>"}, {"ID": "239255", "Work Item Type": "User Story", "Title": "Report card type validations part 2", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "6-Sign Off", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "239257", "Work Item Type": "User Story", "Title": "Report card type validations part 3", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "239258", "Work Item Type": "User Story", "Title": "Report card type validations part 1", "Assigned To": "Aman Raut <Aman.Raut@mastek.com>", "State": "6-Sign Off", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "Rohit Hibare <Rohit.Hibare@parentpay.com>", "Pair": ""}, {"ID": "239261", "Work Item Type": "User Story", "Title": "Add and Edit report card type panels are moving more to the left, creating blank space on the panel.", "Assigned To": "Aditya Patil <aditya.patil@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "239262", "Work Item Type": "User Story", "Title": "A calendar option is needed to select the date, month, and year for both the Date field on the Add and edit event screens.", "Assigned To": "Aditya Patil <aditya.patil@mastek.com>", "State": "6-Sign Off", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "239275", "Work Item Type": "User Story", "Title": "Report card view page - On Filter by pop up, No data is displaying", "Assigned To": "Aditya Patil <aditya.patil@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "239277", "Work Item Type": "User Story", "Title": "Report card view page - Filter - Teacher drop down options are not displaying correctly.", "Assigned To": "Aditya Patil <aditya.patil@mastek.com>", "State": "6-Sign Off", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "Venkatesh B <venkatesh.b@mastek.com>", "Pair": ""}, {"ID": "239500", "Work Item Type": "User Story", "Title": "Merge Performance enhancement changes", "Assigned To": "Madhu Mongam <Madhu.Mongam@mastek.com>", "State": "5-Testing", "Area Path": "OLAP\\Spartans", "Story Points": "1", "Iteration Path": "OLAP\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "239694", "Work Item Type": "User Story", "Title": "[API] POST Edit Basic details of Applicant Contacts - /api/v1/applicantcontact/BasicDetails/{applicantContactId}", "Assigned To": "Ajendra Yadav <Ajendra.Yadav@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ContactInfo", "QA": "", "Pair": ""}, {"ID": "239712", "Work Item Type": "User Story", "Title": "[API] POST Add/Edit Address details of Applicant Contacts - /api/v1/applicantcontact/AddressDetails/{applicantContactId}", "Assigned To": "Ashwini Mani T <AshwiniMani.T@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ContactInfo", "QA": "", "Pair": ""}, {"ID": "239839", "Work Item Type": "Bug", "Title": "Issues with POST API of KinshiCare", "Assigned To": "Amruta Bandgar <Amruta.bandgar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "239845", "Work Item Type": "User Story", "Title": "[API] POST Shared address details of Applicant Contacts - /api/v1/applicantcontact/{applicantContactId}/AddressDetails/Share", "Assigned To": "Susheel Mishra <susheel.mishra@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Applicant Track", "Story Points": "2", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "API; Applicant Profile; ContactInfo", "QA": "", "Pair": ""}, {"ID": "239877", "Work Item Type": "User Story", "Title": "[GetAPI] to fetch data for Job Title", "Assigned To": "Shubhangi Khanorkar <Shubhangi.Khanorkar@mastek.com>", "State": "2-Approved", "Area Path": "School\\Leviathan", "Story Points": "2", "Iteration Path": "School\\Iteration 129", "Tags": "", "QA": "", "Pair": ""}, {"ID": "239930", "Work Item Type": "Activity", "Title": "SWC OLAP API - Staff Qualification-  Create automation test cases", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "239931", "Work Item Type": "Activity", "Title": "Set up a CI/CD pipeline for automated API", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "", "QA": "", "Pair": "Siddhant Ingole <siddhant.ingole@parentpay.com>"}, {"ID": "240025", "Work Item Type": "Bug", "Title": "Zooming beyond 100 disturbs the layout (Edge/Chrome/Firefox)", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Phoenix", "Story Points": "", "Iteration Path": "Platform\\Iteration 128", "Tags": "Dev-SpilloverFrom127", "QA": "", "Pair": ""}, {"ID": "240028", "Work Item Type": "Activity", "Title": "SWC OLAP API - Staff Details - Create automation test cases", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240042", "Work Item Type": "Bug", "Title": "Mobile devices (tab, phones, Mac) issues consolidated.", "Assigned To": "Sangram Chauhan <Sangram.Chauhan@mastek.com>", "State": "7-Done", "Area Path": "Platform\\Phoenix", "Story Points": "", "Iteration Path": "Platform\\Iteration 128", "Tags": "Dev-SpilloverFrom127", "QA": "", "Pair": ""}, {"ID": "240085", "Work Item Type": "Activity", "Title": "Access and Authorisation Issue for Storage account", "Assigned To": "Ashish Bansal <Ashish.bansal@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "", "Iteration Path": "Pupil Domain", "Tags": "", "QA": "", "Pair": ""}, {"ID": "240213", "Work Item Type": "Activity", "Title": "SWC OLAP API - Staff Contract and service agreement list  - Create automation test cases", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "3", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240214", "Work Item Type": "Activity", "Title": "SWC OLAP API - Vacancy List SWC-  Create automation test cases", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": "Siddhant Ingole <siddhant.ingole@parentpay.com>"}, {"ID": "240259", "Work Item Type": "User Story", "Title": "[SPIKE] Analyzing the Existing SIMS7 functionality of Import Assessment Results into SIMS Database", "Assigned To": "Vidya Deshmukh <Vidya.Deshmukh@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; Mastek", "QA": "", "Pair": ""}, {"ID": "240286", "Work Item Type": "User Story", "Title": "[UI] Display Total Hours Query Only for Continuing Programme Status", "Assigned To": "Rajeshkumar K <rajeshkumar.k@mastek.com>", "State": "6-Sign Off", "Area Path": "School\\School 2", "Story Points": "1", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "Vivekanand Gitte <vivekanand.gitte@parentpay.com>", "Pair": ""}, {"ID": "240305", "Work Item Type": "Activity", "Title": "Enable Kiuwan Analysis Report in Pipeline", "Assigned To": "Ashish Bansal <Ashish.bansal@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Basilisk-Conduct", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "240314", "Work Item Type": "Activity", "Title": "Pipeline Implementation for Lesson Attendance Automation", "Assigned To": "Sandip Jare <Sandip.Jare@mastek.com>", "State": "2-Approved", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "2", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "Mastek; TE", "QA": "Pradeep Kute <pradeep.kute@parentpay.com>", "Pair": "Anubhav Mittal <anubhav.mittal@parentpay.com>"}, {"ID": "240326", "Work Item Type": "Bug", "Title": "Apply Timetable audit message Json is not displaying Saturday data", "Assigned To": "Chetan Poojari <Chetan.Poojari@mastek.com>", "State": "7-Done", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "240632", "Work Item Type": "Activity", "Title": "Create and execute automation test case for  /api/census/v1/pupil/indicators", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240633", "Work Item Type": "Activity", "Title": "Create and execute automation test case for   /api/data-export/v1/further funding/learner-support", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240637", "Work Item Type": "Activity", "Title": "Create and execute automation test case for   /api/data-export/v1/further funding/funding-and-monitoring", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240649", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v1/further funding/funding-and-monitoring", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240650", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v2/attendance/lunch taken", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240652", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v1/furtherfunding/top-up-funding", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240655", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v2/sen/send", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240659", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v1/alternative provision/alternative-provision", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240660", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v1/conduct/suspensions-and-exclusions", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240661", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v2/attendance/pupil-attendance", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240673", "Work Item Type": "Activity", "Title": "Create and execute automation test case for /api/data-export/v1/earlyyearsfunding/earlyyearsfunding", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240674", "Work Item Type": "Activity", "Title": "Create and execute automation test case for/api/data-export/v2/school/details", "Assigned To": "Harshad Dhaigude <Harshad.Dhaigude@mastek.com>", "State": "2-Approved", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "240844", "Work Item Type": "Activity", "Title": "Scale down and scale up pre when perf testing is enabled", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Attendance", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 127", "Tags": "DevOps; ng", "QA": "", "Pair": "Anubhav Mittal <anubhav.mittal@parentpay.com>"}, {"ID": "240852", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, AP Type of Setting, AP Provider Reason] Create a three separate Stored Procedures for GET API for AP Reason, AP Type of Setting, AP Provider Reason records", "Assigned To": "Urmila Phadke <urmila.phadke@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "1", "Iteration Path": "Platform\\Iteration 128", "Tags": "APProviderReason; APReason; APTypeofSetting", "QA": "", "Pair": ""}, {"ID": "240864", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, Type of Setting, AP Provider Reason] Create three separate SPs for delete API for AP Reason, Type of Setting, AP Provider Reason lookups", "Assigned To": "Ashwin Bhawsar <Ashwin.Bhawsar@mastek.com>", "State": "4-Development", "Area Path": "Platform\\Phoenix", "Story Points": "1", "Iteration Path": "Platform\\Iteration 128", "Tags": "APProviderReason; APReason; APTypeofSetting", "QA": "", "Pair": ""}, {"ID": "240868", "Work Item Type": "User Story", "Title": "[Lookup - AP Reason, AP Type of Setting, AP Provider Reason] Create three separate SPs for POST API to make Active/ Inactive AP Reason, AP Type of Setting, AP Provider Reason records", "Assigned To": "Urmila Phadke <urmila.phadke@mastek.com>", "State": "2-Approved", "Area Path": "Platform\\Phoenix", "Story Points": "1", "Iteration Path": "Platform\\Iteration 128", "Tags": "APProviderReason; APReason; APTypeofSetting", "QA": "", "Pair": ""}, {"ID": "240885", "Work Item Type": "User Story", "Title": "[UI] QWAD Page Navigation, Table structure", "Assigned To": "Rajeshkumar K <rajeshkumar.k@mastek.com>", "State": "4-Development", "Area Path": "School\\School 2", "Story Points": "2", "Iteration Path": "School\\Iteration 128", "Tags": "QWAD; UI", "QA": "", "Pair": ""}, {"ID": "240903", "Work Item Type": "User Story", "Title": "Census APIs  -Lunch Taken API", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "3-Analysis", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API", "QA": "", "Pair": ""}, {"ID": "240906", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) -SEN (SP)", "Assigned To": "Akshay Deshpande <akshay.deshpande@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API", "QA": "", "Pair": ""}, {"ID": "240921", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) -Alternative Provision (SP)", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API", "QA": "", "Pair": ""}, {"ID": "240923", "Work Item Type": "User Story", "Title": "Census APIs ( Performance and Unit Test Case coverage) -Sus and Exclusion (SP)", "Assigned To": "Anik Gupta <anik.gupta@mastek.com>", "State": "4-Development", "Area Path": "OLAP\\Spartans", "Story Points": "2", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API", "QA": "", "Pair": ""}, {"ID": "241144", "Work Item Type": "User Story", "Title": "Verify Welsh translations for drill down report - post translations received", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "5-Testing", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "1", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "Mastek", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "241200", "Work Item Type": "User Story", "Title": "UI Changes for Statutory ALN-Welsh Schools\u201d", "Assigned To": "Saurav Anand <Saurav.Anand@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "Autumn26Release; Leaver; Mastek", "QA": "", "Pair": ""}, {"ID": "241365", "Work Item Type": "User Story", "Title": "UI Changes for Statutory ALN-Welsh Schools-Further ALN details", "Assigned To": "Saurav Anand <Saurav.Anand@mastek.com>", "State": "2-Approved", "Area Path": "Pupil Domain\\Pupil Team1", "Story Points": "3", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "Autumn26Release; Leaver; Mastek", "QA": "", "Pair": ""}, {"ID": "241396", "Work Item Type": "User Story", "Title": "Spike - Delete bulk attendance records flow to be finalized", "Assigned To": "Manesh N.Pawar <Manesh.Pawar@mastek.com>", "State": "7-Done", "Area Path": "Pupil Domain\\Attendance", "Story Points": "1", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "241499", "Work Item Type": "User Story", "Title": "Investigate and resolve the SP failure", "Assigned To": "Sunil Khunger <sunil.khunger@mastek.com>", "State": "7-Done", "Area Path": "OLAP\\Spartans", "Story Points": "1", "Iteration Path": "OLAP\\Iteration 128", "Tags": "API", "QA": "Mohammad Khan <Mohammad.Khan2@mastek.com>", "Pair": "Amruta Bandgar <Amruta.bandgar@mastek.com>"}, {"ID": "241662", "Work Item Type": "User Story", "Title": "[Spike] Technical Feasibility Assessment \u2013 Reuse Existing NG APIs for Template XML  Processing for Grade sets which are available in the Template XML", "Assigned To": "Uday Arkhel <uday.arkhel@mastek.com>", "State": "3-Analysis", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; Mastek", "QA": "", "Pair": ""}, {"ID": "241663", "Work Item Type": "User Story", "Title": "[Spike] Technical Feasibility Assessment \u2013 Reuse Existing NG APIs for Template XML  Processing for Aspects which are available in the Template XML", "Assigned To": "Gogulakrishnan R <Gogulakrishnan.R@mastek.com>", "State": "3-Analysis", "Area Path": "Platform\\Platform 1", "Story Points": "3", "Iteration Path": "Platform\\Iteration 128", "Tags": "Assessments; Mastek", "QA": "", "Pair": ""}, {"ID": "241805", "Work Item Type": "User Story", "Title": "Print table UI: other portrait/landscape modes", "Assigned To": "Ajay Gejage <ajay.gejage@mastek.com>", "State": "4-Development", "Area Path": "School\\Heimdall", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "241863", "Work Item Type": "User Story", "Title": "[SPIKE] - Welsh Programme of Study - Analysis of SPs, Business Rule", "Assigned To": "Navnath Ghuge <Navnath.ghuge@mastek.com>", "State": "3-Analysis", "Area Path": "School\\School 2", "Story Points": "3", "Iteration Path": "School\\Iteration 128", "Tags": "SPK", "QA": "", "Pair": ""}, {"ID": "242039", "Work Item Type": "User Story", "Title": "web api changes for phonics, Key stage 1 and Key stage 2 reports", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "7-Done", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "1", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "", "QA": "Suraj Raut <Suraj.Raut@parentpay.com>", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "242057", "Work Item Type": "Activity", "Title": "Troubleshooted Azure Board Issues", "Assigned To": "Ashish Bansal <Ashish.bansal@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 124", "Tags": "DevOps; ng", "QA": "", "Pair": ""}, {"ID": "242065", "Work Item Type": "Bug", "Title": "on certificate view - comment view - its showing normal comments instead of Statutory comment for code B,K,Y7.", "Assigned To": "Manisha Munje <Manisha.Munje@mastek.com>", "State": "4-Development", "Area Path": "Pupil Domain\\Attendance", "Story Points": "0.5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "Sushma Gilbile <Sushma.Gilbile@mastek.com>", "Pair": ""}, {"ID": "242137", "Work Item Type": "Activity", "Title": "Regression testing of the Interventions module on the QA environment", "Assigned To": "Venkatesh B <venkatesh.b@mastek.com>", "State": "6-Sign Off", "Area Path": "Pupil Domain\\Basilisks", "Story Points": "", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "242217", "Work Item Type": "User Story", "Title": "[CTF] - [API] - Validate Additional CTF Header details", "Assigned To": "Maruthupandi M <maruthupandi@mastek.com>", "State": "3-Analysis", "Area Path": "CTF\\CTF Import", "Story Points": "3", "Iteration Path": "CTF\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "242489", "Work Item Type": "User Story", "Title": "Webapi changes required for all Assessment report", "Assigned To": "Abhishek Gawande <Abhishek.Gawande@mastek.com>", "State": "5-Testing", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "1", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "", "QA": "", "Pair": "Manali Dukhande <manali.dukhande@parentpay.com>"}, {"ID": "242683", "Work Item Type": "User Story", "Title": "Implement automation for DrillDown report for Attendance by category", "Assigned To": "Sandip Jare <Sandip.Jare@mastek.com>", "State": "2-Approved", "Area Path": "MAT Dashboards\\Spartans", "Story Points": "5", "Iteration Path": "MAT Dashboards\\Iteration 128", "Tags": "Mastek", "QA": "", "Pair": ""}, {"ID": "242702", "Work Item Type": "Bug", "Title": "On certificate view - all weeks are not showing on first loading the page i.e. within mentioned date range as current AY.", "Assigned To": "Manisha Munje <Manisha.Munje@mastek.com>", "State": "6-Sign Off", "Area Path": "Pupil Domain\\Attendance", "Story Points": "0.5", "Iteration Path": "Pupil Domain\\Iteration 128", "Tags": "", "QA": "Sushma Gilbile <Sushma.Gilbile@mastek.com>", "Pair": ""}, {"ID": "242763", "Work Item Type": "Bug", "Title": "[QA][Internal] : Two columns with same display order present", "Assigned To": "Omkar Raut <Omkar.Raut@mastek.com>", "State": "7-Done", "Area Path": "School\\School 2", "Story Points": "", "Iteration Path": "School\\Iteration 128", "Tags": "", "QA": "", "Pair": ""}, {"ID": "243015", "Work Item Type": "Activity", "Title": "[DevOps] schools-flagr service fails when using latest image tag after upstream image update", "Assigned To": "Kartikey Dave <Kartikey.Dave@mastek.com>", "State": "4-Development", "Area Path": "School\\Griffin", "Story Points": "", "Iteration Path": "School\\Iteration 128", "Tags": "DevOps; ng", "QA": "", "Pair": ""}];
+/* ================= core state ================= */
+const STATE_ORDER = ["2-Approved","3-Analysis","4-Development","5-Testing","6-Sign Off","7-Done"];
+const OPEN_STATES = ["2-Approved","3-Analysis","4-Development","5-Testing","6-Sign Off"];
+const STATE_COLORS = {"2-Approved":"#98A6B3","3-Analysis":"#7A93B8","4-Development":"#3B6EA5","5-Testing":"#8A6FB8","6-Sign Off":"#4C8B8B","7-Done":"#1F7A5C","New":"#C9B458"};
+const MONO = "'IBM Plex Mono'";
+let rows = [], targets = {}, remarks = {}, charts = {};
+let selIters = new Set(), selAreas = new Set(), itemsFlag = null, itemsSort = {key:"sp",dir:-1};
+let currentView = "overview";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = n => n%1? +n.toFixed(1): n;
+const cleanName = s => (s||"").replace(/<[^>]*>/g,"").trim();
+const norm = r => ({
+  id: r["ID"]||"", type: r["Work Item Type"]||"", title: r["Title"]||"",
+  who: cleanName(r["Assigned To"]), qa: cleanName(r["QA"]), pair: cleanName(r["Pair"]),
+  state: (r["State"]||"").trim(), area: r["Area Path"]||"(none)",
+  sp: parseFloat(r["Story Points"])||0, spRaw: r["Story Points"],
+  iter: r["Iteration Path"]||"", tags: r["Tags"]||""
+});
+
+function load(data, name){
+  rows = data.map(norm).filter(r => r.id || r.title);
+  $("srcName").textContent = name;
+  $("srcMeta").textContent = rows.length + " work items";
+  selAreas = new Set(); itemsFlag = null;
+  buildFilters(); render();
+}
+
+/* ================= live refresh ================= */
+async function fetchLive(auto){
+  const btn = $("refreshBtn");
+  if(btn){ btn.disabled = true; btn.textContent = "\u27f3 Refreshing\u2026"; }
+  try{
+    const res = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"});
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const text = await res.text();
+    const parsed = Papa.parse(text, {header:true, skipEmptyLines:true, transformHeader:h=>h.replace(/^\uFEFF/,"").trim()});
+    if(!parsed.data || !parsed.data.length) throw new Error("empty or unreadable CSV");
+    load(parsed.data, DATA_URL);
+    $("srcMeta").textContent += " \u00b7 updated " + new Date().toLocaleString();
+    return true;
+  }catch(err){
+    if(!auto) alert("Couldn't load \"" + DATA_URL + "\": " + err.message + "\n\nMake sure a CSV named \"" + DATA_URL + "\" has been uploaded to the same folder as this page, then try again.");
+    return false;
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = "\u27f3 Refresh data"; }
+  }
+}
+if($("refreshBtn")) $("refreshBtn").addEventListener("click", ()=>fetchLive(false));
+
+/* ================= upload connector ================= */
+const drop = $("drop"), file = $("file");
+drop.addEventListener("click", ()=>file.click());
+drop.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();file.click();} });
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop", e=>{ const f=e.dataTransfer.files[0]; if(f) parseFile(f); });
+file.addEventListener("change", e=>{ if(e.target.files[0]) parseFile(e.target.files[0]); });
+function parseFile(f){
+  Papa.parse(f,{header:true,skipEmptyLines:true,transformHeader:h=>h.replace(/^\uFEFF/,"").trim(),
+    complete: res => load(res.data, f.name),
+    error: err => alert("Could not read CSV: "+err.message)});
+}
+
+/* ================= tabs ================= */
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>showView(t.dataset.v)));
+function showView(v){
+  currentView = v;
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v));
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));
+  render();
+}
+
+/* ================= filters ================= */
+function buildFilters(){
+  const iters=[...new Set(rows.map(r=>r.iter).filter(Boolean))].sort();
+  const areas=[...new Set(rows.map(r=>r.area).filter(Boolean))].sort();
+  const types=[...new Set(rows.map(r=>r.type).filter(Boolean))].sort();
+  $("fType").innerHTML = `<option value="">All work item types</option>`+types.map(t=>`<option>${esc(t)}</option>`).join("");
+  selIters = new Set();
+  selAreas = new Set();
+  buildMsel("fIterList","iterAll","iterCb","All iterations",iters,selIters,syncIterBtn);
+  buildMsel("fAreaList","areaAll","areaCb","All area paths",areas,selAreas,syncAreaBtn);
+  wireMselSearch("fIterSearch","fIterList");
+  wireMselSearch("fAreaSearch","fAreaList");
+  syncIterBtn();
+  syncAreaBtn();
+}
+function buildMsel(listId, allId, cbClass, allLabel, values, selSet, syncFn){
+  $(listId).innerHTML =
+    `<label class="msel-all"><input type="checkbox" id="${allId}" checked> ${esc(allLabel)}</label>`+
+    values.map(v=>`<label><input type="checkbox" class="${cbClass}" value="${esc(v)}"> ${esc(v)}</label>`).join("");
+  $(allId).addEventListener("change",e=>{
+    if(e.target.checked){ selSet.clear(); document.querySelectorAll("."+cbClass).forEach(c=>c.checked=false); }
+    else e.target.checked = selSet.size===0;
+    syncFn(); render();
+  });
+  document.querySelectorAll("."+cbClass).forEach(cb=>cb.addEventListener("change",e=>{
+    e.target.checked ? selSet.add(e.target.value) : selSet.delete(e.target.value);
+    $(allId).checked = selSet.size===0;
+    syncFn(); render();
+  }));
+}
+function syncMselCheckboxes(listId, allId, cbClass, selSet){
+  document.querySelectorAll("#"+listId+" ."+cbClass).forEach(cb=>{ cb.checked = selSet.has(cb.value); });
+  $(allId).checked = selSet.size===0;
+}
+function wireMselSearch(searchId, listId){
+  $(searchId).addEventListener("input",e=>{
+    const q=e.target.value.toLowerCase();
+    document.querySelectorAll("#"+listId+" label").forEach(lb=>{
+      if(lb.classList.contains("msel-all")) return;
+      lb.classList.toggle("hidden-by-search", q && !lb.textContent.toLowerCase().includes(q));
+    });
+  });
+}
+function syncIterBtn(){
+  const b=$("fIterBtn"), n=selIters.size;
+  if(n===0){ b.textContent="All iterations ▾"; b.classList.remove("active"); }
+  else {
+    const short=[...selIters].map(i=>i.split("\\").pop());
+    b.textContent=(n<=2? short.join(", ") : n+" iterations")+" ▾";
+    b.classList.add("active");
+  }
+}
+function syncAreaBtn(){
+  const b=$("fAreaBtn"), n=selAreas.size;
+  if(n===0){ b.textContent="All area paths ▾"; b.classList.remove("active"); }
+  else {
+    const short=[...selAreas].map(a=>a.split("\\").pop());
+    b.textContent=(n<=2? short.join(", ") : n+" area paths")+" ▾";
+    b.classList.add("active");
+  }
+}
+[["fIterBtn","iterWrap"],["fAreaBtn","areaWrap"]].forEach(([btnId,wrapId])=>{
+  $(btnId).addEventListener("click",e=>{
+    e.stopPropagation();
+    document.querySelectorAll(".msel.open").forEach(w=>{ if(w.id!==wrapId){ w.classList.remove("open"); } });
+    const w=$(wrapId), open=w.classList.toggle("open");
+    $(btnId).setAttribute("aria-expanded",open);
+  });
+});
+document.addEventListener("click",e=>{
+  document.querySelectorAll(".msel.open").forEach(w=>{
+    if(!w.contains(e.target)){ w.classList.remove("open"); w.querySelector(".msel-btn").setAttribute("aria-expanded","false"); }
+  });
+});
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ document.querySelectorAll(".msel.open").forEach(w=>w.classList.remove("open")); } });
+["fType","fUnit"].forEach(id=>$(id).addEventListener("change",render));
+$("fSearch").addEventListener("input",render);
+
+function setAreaFilter(a){
+  selAreas = new Set([a]); itemsFlag = null;
+  syncMselCheckboxes("fAreaList","areaAll","areaCb",selAreas); syncAreaBtn(); syncAreaChip(); showView("items");
+}
+function setFlagFilter(flag,label){
+  itemsFlag = {flag,label}; selAreas = new Set();
+  syncMselCheckboxes("fAreaList","areaAll","areaCb",selAreas); syncAreaBtn(); syncAreaChip(); showView("items");
+}
+function syncAreaChip(){
+  const slot=$("areaChipSlot"); slot.innerHTML="";
+  if(!itemsFlag) return;
+  slot.innerHTML = `<span class="fchip">${esc(itemsFlag.label)}<button aria-label="Clear filter" id="chipX">×</button></span>`;
+  $("chipX").addEventListener("click",()=>{ itemsFlag=null; syncAreaChip(); render(); });
+}
+
+const FLAGS = {
+  unpointed: r => /story/i.test(r.type) && !(parseFloat(r.spRaw)>0),
+  unassigned: r => !r.who,
+  bugsOpen: r => /bug/i.test(r.type) && r.state!=="7-Done",
+  noQA: r => r.state==="5-Testing" && !r.qa,
+  spillover: r => /spillover/i.test(r.tags),
+  early: r => ["2-Approved","3-Analysis"].includes(r.state)
+};
+
+function filtered(){
+  const ty=$("fType").value, q=$("fSearch").value.toLowerCase();
+  return rows.filter(r =>
+    (selIters.size===0||selIters.has(r.iter)) && (!ty||r.type===ty) &&
+    (!q||r.area.toLowerCase().includes(q)||r.who.toLowerCase().includes(q)||r.title.toLowerCase().includes(q)||r.tags.toLowerCase().includes(q)) &&
+    (selAreas.size===0||selAreas.has(r.area)) &&
+    (!itemsFlag||FLAGS[itemsFlag.flag](r)));
+}
+const measure = r => $("fUnit").value==="count" ? 1 : r.sp;
+const unitLabel = () => $("fUnit").value==="count" ? "items" : "SP";
+
+/* ================= render dispatcher ================= */
+function render(){
+  const data = filtered();
+  if(currentView==="overview"){ renderKPIs(data); renderPivot(data); renderOverviewCharts(data); }
+  if(currentView==="people"){ renderPeople(data); }
+  if(currentView==="iterations"){ renderIterations(data); }
+  if(currentView==="insights"){ renderInsights(data); }
+  if(currentView==="items"){ renderItems(data); }
+}
+
+/* ================= OVERVIEW ================= */
+function renderKPIs(data){
+  const tot=data.reduce((a,r)=>a+r.sp,0);
+  const done=data.filter(r=>r.state==="7-Done").reduce((a,r)=>a+r.sp,0);
+  const wip=data.filter(r=>["3-Analysis","4-Development","5-Testing","6-Sign Off"].includes(r.state)).reduce((a,r)=>a+r.sp,0);
+  const bugs=data.filter(r=>/bug/i.test(r.type)).length;
+  const pct=tot? Math.round(done/tot*100):0;
+  $("kpis").innerHTML = [
+    ["Total scope", fmt(tot)+" <small>SP</small>",""],
+    ["Delivered", fmt(done)+" <small>SP</small>","done"],
+    ["Completion", pct+" <small>%</small>", pct>=70?"done":pct>=40?"warn":"risk"],
+    ["In progress", fmt(wip)+" <small>SP</small>",""],
+    ["Work items", data.length,""],
+    ["Bugs", bugs, bugs>10?"warn":""]
+  ].map(([l,v,c])=>`<div class="kpi ${c}"><div class="lab">${l}</div><div class="val">${v}</div></div>`).join("");
+}
+
+function pivotBy(data, keyFn){
+  const g={};
+  data.forEach(r=>{ const k=keyFn(r); (g[k]||(g[k]={}))[r.state]=((g[k]||{})[r.state]||0)+measure(r); });
+  return g;
+}
+function statesIn(data){
+  const extra=[...new Set(data.map(r=>r.state))].filter(s=>!STATE_ORDER.includes(s)&&s);
+  return [...STATE_ORDER,...extra];
+}
+
+function renderPivot(data){
+  const t=$("pivot");
+  if(!data.length){ t.querySelector("thead").innerHTML=""; t.querySelector("tfoot").innerHTML="";
+    t.querySelector("tbody").innerHTML=`<tr><td class="empty" colspan="12">No rows match. Upload a CSV or clear filters.</td></tr>`; return; }
+  const areas=pivotBy(data,r=>r.area), cols=statesIn(data);
+  t.querySelector("thead").innerHTML = `<tr><th>Area Path</th>`+
+    cols.map(s=>`<th><span class="dot" style="background:${STATE_COLORS[s]||"#999"}"></span>${esc(s)}</th>`).join("")+
+    `<th>Grand Total</th><th>Target</th><th>% to Target</th><th style="text-align:left">Remark</th></tr>`;
+  const names=Object.keys(areas).sort();
+  const colTot=Object.fromEntries(cols.map(c=>[c,0])); let grand=0;
+  t.querySelector("tbody").innerHTML = names.map(a=>{
+    const row=areas[a], total=cols.reduce((s,c)=>s+(row[c]||0),0); grand+=total;
+    cols.forEach(c=>colTot[c]+=(row[c]||0));
+    const tgt=targets[a]??"";
+    const doneV=row["7-Done"]||0;
+    const pct=tgt>0? Math.round(doneV/tgt*100):null;
+    const chip=pct===null?"—":`<span class="chip ${pct>=90?"ok":pct>=60?"mid":"low"}">${pct}%</span>`;
+    const rail=cols.map(c=>row[c]? `<i style="width:${(row[c]/total*100)}%;background:${STATE_COLORS[c]||"#999"}"></i>`:"").join("");
+    return `<tr class="rowlink" data-area="${esc(a)}"><td class="lft">${esc(a)}<div class="rail">${rail}</div></td>`+
+      cols.map(c=>`<td class="${row[c]?"":"zero"}">${row[c]?fmt(row[c]):"·"}</td>`).join("")+
+      `<td class="total">${fmt(total)}</td>`+
+      `<td><input class="tgt" type="number" min="0" value="${esc(tgt)}" data-a="${esc(a)}" aria-label="Target for ${esc(a)}"></td>`+
+      `<td>${chip}</td>`+
+      `<td style="text-align:left"><textarea class="rmk" data-a="${esc(a)}" placeholder="Add remark…" aria-label="Remark for ${esc(a)}">${esc(remarks[a]||"")}</textarea></td></tr>`;
+  }).join("");
+  t.querySelector("tfoot").innerHTML = `<tr><td>Grand Total</td>`+
+    cols.map(c=>`<td>${fmt(colTot[c])}</td>`).join("")+`<td>${fmt(grand)}</td><td colspan="3"></td></tr>`;
+
+  t.querySelectorAll("input.tgt").forEach(el=>{
+    el.addEventListener("click",e=>e.stopPropagation());
+    el.addEventListener("change",e=>{ targets[e.target.dataset.a]=e.target.value; renderPivot(filtered()); });
+  });
+  t.querySelectorAll("textarea.rmk").forEach(el=>{
+    el.addEventListener("click",e=>e.stopPropagation());
+    el.addEventListener("change",e=>{ remarks[e.target.dataset.a]=e.target.value; });
+  });
+  t.querySelectorAll("tr.rowlink").forEach(tr=>tr.addEventListener("click",()=>setAreaFilter(tr.dataset.area)));
+}
+
+function renderOverviewCharts(data){
+  const stateAgg={};
+  data.forEach(r=>stateAgg[r.state]=(stateAgg[r.state]||0)+measure(r));
+  const sKeys=Object.keys(stateAgg).sort();
+  mkChart("cDonut","doughnut",{
+    labels:sKeys, datasets:[{data:sKeys.map(k=>stateAgg[k]),backgroundColor:sKeys.map(k=>STATE_COLORS[k]||"#999"),borderColor:"#fff",borderWidth:2}]},
+    {plugins:{legend:{position:"right",labels:{font:{family:MONO,size:11},boxWidth:12}}},cutout:"58%"});
+
+  const areas=pivotBy(data,r=>r.area), cols=statesIn(data);
+  const names=Object.keys(areas).sort((a,b)=>{
+    const t=x=>cols.reduce((s,c)=>s+(areas[x][c]||0),0); return t(b)-t(a);
+  });
+  mkChart("cAreaStack","bar",{
+    labels:names.map(n=>n.split("\\").pop()),
+    datasets:cols.map(c=>({label:c,data:names.map(n=>areas[n][c]||0),backgroundColor:STATE_COLORS[c]||"#999",stack:"s"}))},
+    {indexAxis:"y",plugins:{legend:{display:false}},scales:{
+      x:{stacked:true,grid:{color:"#EDEFEC"},ticks:{font:{family:MONO,size:11}}},
+      y:{stacked:true,grid:{display:false},ticks:{font:{family:MONO,size:11}}}}});
+}
+
+/* ================= PEOPLE ================= */
+function renderPeople(data){
+  const withOwner=data.filter(r=>r.who);
+  const people={};
+  withOwner.forEach(r=>{
+    const p=people[r.who]||(people[r.who]={sp:0,open:0,done:0,items:0,states:{},qaFor:0});
+    p.sp+=r.sp; p.items++;
+    p.states[r.state]=(p.states[r.state]||0)+measure(r);
+    if(r.state==="7-Done") p.done+=r.sp; else p.open+=r.sp;
+  });
+  data.forEach(r=>{ if(r.qa && people[r.qa]) people[r.qa].qaFor++; });
+  const names=Object.keys(people).sort((a,b)=>people[b].open-people[a].open);
+  const avgOpen = names.length? names.reduce((s,n)=>s+people[n].open,0)/names.length : 0;
+  const overloaded = names.filter(n=>people[n].open > avgOpen*1.5 && people[n].open>0);
+  const unassigned = data.filter(r=>!r.who);
+
+  $("pKpis").innerHTML = [
+    ["Contributors", names.length,"",null],
+    ["Avg open load", fmt(avgOpen)+" <small>SP</small>","",null],
+    ["Over 1.5× avg", overloaded.length, overloaded.length?"warn":"done",null],
+    ["Unassigned items", unassigned.length, unassigned.length?"risk":"done","unassigned"],
+    ["QA-covered items", data.filter(r=>r.qa).length,"",null]
+  ].map(([l,v,c,f])=>`<div class="kpi ${c} ${f?"click":""}" ${f?`data-flag="${f}" data-label="Flag: ${l}"`:""}><div class="lab">${l}</div><div class="val">${v}</div></div>`).join("");
+  $("pKpis").querySelectorAll(".kpi.click").forEach(k=>k.addEventListener("click",()=>setFlagFilter(k.dataset.flag,k.dataset.label)));
+
+  const t=$("peoplePivot"), cols=statesIn(data);
+  t.querySelector("thead").innerHTML = `<tr><th>Assignee</th>`+
+    cols.map(s=>`<th><span class="dot" style="background:${STATE_COLORS[s]||"#999"}"></span>${esc(s.replace(/^\d-/,""))}</th>`).join("")+
+    `<th>Total ${unitLabel()}</th><th>Open SP</th><th>Done SP</th><th>QA for</th><th>Load</th></tr>`;
+  t.querySelector("tbody").innerHTML = names.map(n=>{
+    const p=people[n], total=cols.reduce((s,c)=>s+(p.states[c]||0),0);
+    const hot = p.open > avgOpen*1.5 && p.open>0;
+    return `<tr class="rowlink" data-who="${esc(n)}"><td class="lft">${esc(n)}</td>`+
+      cols.map(c=>`<td class="${p.states[c]?"":"zero"}">${p.states[c]?fmt(p.states[c]):"·"}</td>`).join("")+
+      `<td class="total">${fmt(total)}</td><td>${fmt(p.open)}</td><td>${fmt(p.done)}</td><td>${p.qaFor||"·"}</td>`+
+      `<td>${hot?`<span class="chip low">high</span>`:`<span class="chip ok">ok</span>`}</td></tr>`;
+  }).join("");
+  t.querySelector("tfoot").innerHTML="";
+  t.querySelectorAll("tr.rowlink").forEach(tr=>tr.addEventListener("click",()=>{
+    $("fSearch").value = tr.dataset.who; selAreas=new Set(); itemsFlag=null;
+    syncMselCheckboxes("fAreaList","areaAll","areaCb",selAreas); syncAreaBtn(); syncAreaChip(); showView("items");
+  }));
+
+  const top=names.slice(0,12);
+  mkChart("cOpenLoad","bar",{
+    labels:top, datasets:[{data:top.map(n=>people[n].open),
+      backgroundColor:top.map(n=>people[n].open>avgOpen*1.5?"#B3402F":"#3B6EA5"),borderRadius:4}]},
+    {indexAxis:"y",plugins:{legend:{display:false}},scales:{
+      x:{grid:{color:"#EDEFEC"},ticks:{font:{family:MONO,size:11}}},
+      y:{grid:{display:false},ticks:{font:{family:MONO,size:11}}}}});
+
+  const qaYes=data.filter(r=>r.qa).length, qaNo=data.length-qaYes;
+  mkChart("cQA","doughnut",{
+    labels:["QA assigned","No QA"],datasets:[{data:[qaYes,qaNo],backgroundColor:["#1F7A5C","#D8DEDA"],borderColor:"#fff",borderWidth:2}]},
+    {plugins:{legend:{position:"right",labels:{font:{family:MONO,size:11},boxWidth:12}}},cutout:"58%"});
+}
+
+/* ================= ITERATIONS ================= */
+function renderIterations(data){
+  const base = rows.filter(r=>{ // respects all top-bar filters except the flag chip
+    const ty=$("fType").value, q=$("fSearch").value.toLowerCase();
+    return (selIters.size===0||selIters.has(r.iter)) && (!ty||r.type===ty) &&
+      (selAreas.size===0||selAreas.has(r.area)) &&
+      (!q||r.area.toLowerCase().includes(q)||r.who.toLowerCase().includes(q)||r.title.toLowerCase().includes(q)||r.tags.toLowerCase().includes(q));
+  });
+  const iters=[...new Set(base.map(r=>r.iter).filter(Boolean))].sort();
+  const cols=statesIn(base);
+  const agg={};
+  base.forEach(r=>{ if(!r.iter) return; (agg[r.iter]||(agg[r.iter]={}))[r.state]=((agg[r.iter]||{})[r.state]||0)+measure(r); });
+
+  mkChart("cIterStack","bar",{
+    labels:iters.map(i=>i.split("\\").pop()),
+    datasets:cols.map(c=>({label:c,data:iters.map(i=>(agg[i]&&agg[i][c])||0),backgroundColor:STATE_COLORS[c]||"#999",stack:"s"}))},
+    {plugins:{legend:{position:"bottom",labels:{font:{family:MONO,size:10},boxWidth:10}}},scales:{
+      x:{stacked:true,grid:{display:false},ticks:{font:{family:MONO,size:11}}},
+      y:{stacked:true,grid:{color:"#EDEFEC"},ticks:{font:{family:MONO,size:11}}}}});
+
+  mkChart("cIterTrend","line",{
+    labels:iters.map(i=>i.split("\\").pop()),
+    datasets:[{label:"Done "+unitLabel(),data:iters.map(i=>(agg[i]&&agg[i]["7-Done"])||0),
+      borderColor:"#1F7A5C",backgroundColor:"rgba(31,122,92,.12)",fill:true,tension:.3,pointRadius:4}]},
+    {plugins:{legend:{display:false}},scales:{
+      x:{grid:{display:false},ticks:{font:{family:MONO,size:11}}},
+      y:{grid:{color:"#EDEFEC"},ticks:{font:{family:MONO,size:11}}}}});
+
+  const t=$("iterTable");
+  t.querySelector("thead").innerHTML=`<tr><th>Iteration</th>`+cols.map(s=>`<th>${esc(s)}</th>`).join("")+`<th>Total</th><th>Done %</th></tr>`;
+  t.querySelector("tbody").innerHTML = iters.map(i=>{
+    const row=agg[i]||{}, total=cols.reduce((s,c)=>s+(row[c]||0),0);
+    const dp = total? Math.round((row["7-Done"]||0)/total*100):0;
+    return `<tr><td class="lft">${esc(i)}</td>`+cols.map(c=>`<td class="${row[c]?"":"zero"}">${row[c]?fmt(row[c]):"·"}</td>`).join("")+
+      `<td class="total">${fmt(total)}</td><td><span class="chip ${dp>=70?"ok":dp>=40?"mid":"low"}">${dp}%</span></td></tr>`;
+  }).join("");
+}
+
+/* ================= INSIGHTS ================= */
+function renderInsights(data){
+  const flags=[
+    ["Unpointed stories","unpointed","risk"],
+    ["Unassigned","unassigned","risk"],
+    ["Open bugs","bugsOpen","warn"],
+    ["In Testing, no QA","noQA","warn"],
+    ["Spillover-tagged","spillover","warn"],
+    ["Still in Approved/Analysis","early","" ]
+  ];
+  $("hKpis").innerHTML = flags.map(([l,f,tone])=>{
+    const n=data.filter(FLAGS[f]).length;
+    return `<div class="kpi click ${n? tone : "done"}" data-flag="${f}" data-label="Flag: ${l}"><div class="lab">${l}</div><div class="val">${n}</div></div>`;
+  }).join("");
+  $("hKpis").querySelectorAll(".kpi").forEach(k=>k.addEventListener("click",()=>setFlagFilter(k.dataset.flag,k.dataset.label)));
+
+  const tagAgg={};
+  data.forEach(r=>r.tags.split(";").map(t=>t.trim()).filter(Boolean).forEach(t=>{
+    const key=t.toLowerCase();
+    tagAgg[key]=tagAgg[key]||{label:t,v:0}; tagAgg[key].v+=measure(r);
+  }));
+  const topTags=Object.values(tagAgg).sort((a,b)=>b.v-a.v).slice(0,12);
+  mkChart("cTags","bar",{
+    labels:topTags.map(t=>t.label),datasets:[{data:topTags.map(t=>t.v),backgroundColor:"#4C8B8B",borderRadius:4}]},
+    {indexAxis:"y",plugins:{legend:{display:false}},scales:{
+      x:{grid:{color:"#EDEFEC"},ticks:{font:{family:MONO,size:11}}},
+      y:{grid:{display:false},ticks:{font:{family:MONO,size:11}}}}});
+
+  const bugAgg={};
+  data.filter(r=>/bug/i.test(r.type)).forEach(r=>bugAgg[r.area]=(bugAgg[r.area]||0)+1);
+  const bAreas=Object.keys(bugAgg).sort((a,b)=>bugAgg[b]-bugAgg[a]);
+  mkChart("cBugs","bar",{
+    labels:bAreas.map(a=>a.split("\\").pop()),datasets:[{data:bAreas.map(a=>bugAgg[a]),backgroundColor:"#B3402F",borderRadius:4}]},
+    {indexAxis:"y",plugins:{legend:{display:false}},scales:{
+      x:{grid:{color:"#EDEFEC"},ticks:{font:{family:MONO,size:11},precision:0}},
+      y:{grid:{display:false},ticks:{font:{family:MONO,size:11}}}}});
+}
+
+/* ================= WORK ITEMS ================= */
+const ITEM_COLS=[["id","ID"],["type","Type"],["title","Title"],["who","Assigned To"],["qa","QA"],["state","State"],["sp","SP"],["area","Area Path"],["iter","Iteration"]];
+function renderItems(data){
+  const sorted=[...data].sort((a,b)=>{
+    const k=itemsSort.key, av=a[k], bv=b[k];
+    if(typeof av==="number") return (av-bv)*itemsSort.dir;
+    return String(av).localeCompare(String(bv))*itemsSort.dir;
+  });
+  const totSP=data.reduce((s,r)=>s+r.sp,0);
+  const areaLbl = selAreas.size===1 ? [...selAreas][0] : selAreas.size>1 ? `${selAreas.size} area paths` : "";
+  $("itemsMeta").textContent = `${data.length} items · ${fmt(totSP)} SP` + (areaLbl?` · area: ${areaLbl}`:"") + (itemsFlag?` · ${itemsFlag.label}`:"");
+  const t=$("itemsTable");
+  t.querySelector("thead").innerHTML="<tr>"+ITEM_COLS.map(([k,l])=>{
+    const arrow=itemsSort.key===k? (itemsSort.dir>0?" ↑":" ↓"):"";
+    return `<th class="sortable" data-k="${k}" ${["title","who","qa","area","iter","type"].includes(k)?'style="text-align:left"':""}>${l}${arrow}</th>`;
+  }).join("")+"</tr>";
+  t.querySelector("tbody").innerHTML = sorted.length? sorted.map(r=>`<tr>
+    <td>${esc(r.id)}</td>
+    <td class="lft" style="font-weight:400">${esc(r.type)}</td>
+    <td class="lft" style="font-weight:400"><div class="ttl">${esc(r.title)}</div>${r.tags?`<div class="tagline">${esc(r.tags)}</div>`:""}</td>
+    <td class="lft" style="font-weight:400">${esc(r.who)||"—"}</td>
+    <td class="lft" style="font-weight:400">${esc(r.qa)||"—"}</td>
+    <td><span class="schip" style="background:${STATE_COLORS[r.state]||"#999"}">${esc(r.state)}</span></td>
+    <td>${r.sp?fmt(r.sp):"·"}</td>
+    <td class="lft" style="font-weight:400">${esc(r.area)}</td>
+    <td class="lft" style="font-weight:400">${esc(r.iter.split("\\").pop())}</td></tr>`).join("")
+    : `<tr><td class="empty" colspan="9">No items match the current filters.</td></tr>`;
+  t.querySelectorAll("th.sortable").forEach(th=>th.addEventListener("click",()=>{
+    const k=th.dataset.k;
+    itemsSort = itemsSort.key===k? {key:k,dir:-itemsSort.dir} : {key:k,dir:1};
+    renderItems(filtered());
+  }));
+}
+
+/* ================= charts helper ================= */
+function mkChart(id,type,cfgData,opts){
+  if(charts[id]) charts[id].destroy();
+  charts[id]=new Chart($(id),{type,data:cfgData,options:{responsive:true,maintainAspectRatio:false,animation:{duration:300},...opts}});
+}
+
+/* ================= export ================= */
+$("exportBtn").addEventListener("click",()=>{
+  const data=filtered(); if(!data.length) return;
+  const areas=pivotBy(data,r=>r.area), cols=STATE_ORDER;
+  let csv="Area Path,"+cols.join(",")+",Grand Total,Target,Remark\n";
+  Object.keys(areas).sort().forEach(a=>{
+    const row=areas[a], total=cols.reduce((s,c)=>s+(row[c]||0),0);
+    csv+=`"${a}",`+cols.map(c=>row[c]||0).join(",")+`,${total},${targets[a]||""},"${(remarks[a]||"").replace(/"/g,'""')}"\n`;
+  });
+  const blob=new Blob([csv],{type:"text/csv"}), u=URL.createObjectURL(blob);
+  const link=document.createElement("a"); link.href=u; link.download="velocity_summary.csv"; link.click();
+  URL.revokeObjectURL(u);
+});
+
+/* ================= boot ================= */
+fetchLive(true).then(ok=>{ if(!ok) load(EMBEDDED, EMBEDDED_NAME); });
+</script>
+</body>
+</html>
